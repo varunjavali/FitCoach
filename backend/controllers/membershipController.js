@@ -1,234 +1,1197 @@
 const Membership = require("../models/Membership");
-const Client = require("../models/Client");
-const Payment = require("../models/Payment");
+const MembershipPlan = require("../models/MembershipPlan");
+const Member = require("../models/Member");
+const Gym = require("../models/Gym");
+const Branch = require("../models/Branch");
+const User = require("../models/User");
 
-// ------------------------------------------------------
-// Generate Receipt Number
-// ------------------------------------------------------
-async function generateReceiptNo() {
-    const count = await Payment.countDocuments();
+// ======================================================
+// Generate Membership Number
+// Format: MEM-2026-000001
+// ======================================================
+const generateMembershipNumber = async () => {
+  const year = new Date().getFullYear();
 
-    const date = new Date();
+  const count = await Membership.countDocuments({
+    isDeleted: false,
+  });
 
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
+  return `MEM-${year}-${String(count + 1).padStart(6, "0")}`;
+};
 
-    return `RCPT-${y}${m}${d}-${String(count + 1).padStart(4, "0")}`;
-}
+// ======================================================
+// Create Membership
+// ======================================================
+const createMembership = async (req, res) => {
+  try {
+    const {
+      gym,
+      branch,
+      member,
+      trainer,
+      membershipPlan,
+      startDate,
+      admissionFee,
+      membershipFee,
+      tax,
+      discount,
+      paidAmount,
+      notes,
+    } = req.body;
 
-// ------------------------------------------------------
-// Renew Membership
-// ------------------------------------------------------
-exports.renewMembership = async (req, res) => {
-    try {
-        console.log("========== RENEW MEMBERSHIP ==========");
-        console.log("Trainer:", req.trainer?._id);
-        console.log("Client ID:", req.params.clientId);
-        console.log("Body:", req.body);
+    // Required Fields
+    if (
+      !gym ||
+      !branch ||
+      !member ||
+      !membershipPlan ||
+      !startDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide all required fields.",
+      });
+    }
 
-        const { clientId } = req.params;
+    // Validate Gym
+    const gymExists = await Gym.findById(gym);
 
-        const {
-            badge,
-            durationMonths,
-            totalFees,
-            amountPaid,
-            paymentMethod,
-            remarks,
-        } = req.body;
+    if (!gymExists) {
+      return res.status(404).json({
+        success: false,
+        message: "Gym not found.",
+      });
+    }
 
-        if (!badge || !durationMonths) {
-            return res.status(400).json({
-                message: "Badge and duration are required.",
-            });
-        }
+    // Validate Branch
+    const branchExists = await Branch.findOne({
+      _id: branch,
+      gym,
+    });
 
-        const client = await Client.findOne({
-            _id: clientId,
-            trainer: req.trainer._id,
+    if (!branchExists) {
+      return res.status(404).json({
+        success: false,
+        message: "Branch not found for selected gym.",
+      });
+    }
+
+    // Validate Member
+    const memberExists = await Member.findOne({
+      _id: member,
+      gym,
+      branch,
+    });
+
+    if (!memberExists) {
+      return res.status(404).json({
+        success: false,
+        message: "Member not found.",
+      });
+    }
+        // ---------------------------------------
+    // Prevent Multiple Active Memberships
+    // ---------------------------------------
+    const activeMembership = await Membership.findOne({
+        member,
+        status: "Active",
+        isDeleted: false,
+      });
+  
+      if (activeMembership) {
+        return res.status(400).json({
+          success: false,
+          message: "Member already has an active membership.",
         });
-
-        if (!client) {
-            return res.status(404).json({
-                message: "Client not found.",
-            });
-        }
-
-        // Expire previous active memberships
-        await Membership.updateMany(
-            {
-                client: clientId,
-                status: "Active",
-            },
-            {
-                $set: {
-                    status: "Expired",
-                },
-            }
-        );
-
-        const fees = Number(totalFees) || 0;
-        const paid = Number(amountPaid) || 0;
-        const balanceDue = Math.max(fees - paid, 0);
-
-        const startDate = new Date();
-
-        const endDate = new Date(startDate);
-        endDate.setMonth(
-            endDate.getMonth() + Number(durationMonths)
-        );
-
-        // Create Membership
-        const membership = await Membership.create({
-            trainer: req.trainer._id,
-            client: client._id,
-            badge,
-            durationMonths,
-            startDate,
-            endDate,
-            totalFees: fees,
-            amountPaid: paid,
-            balanceDue,
-            remarks,
-            status: "Active",
+      }
+  
+      // ---------------------------------------
+      // Validate Membership Plan
+      // ---------------------------------------
+      const plan = await MembershipPlan.findOne({
+        _id: membershipPlan,
+        gym,
+        status: "Active",
+      });
+  
+      if (!plan) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership plan not found.",
         });
-
-        console.log("Membership Created:", membership._id);
-
-        // Create Payment
-        if (paid > 0) {
-
-            const receiptNo = await generateReceiptNo();
-
-            const payment = await Payment.create({
-                trainer: req.trainer._id,
-                client: client._id,
-                receiptNo,
-                amount: paid,
-                paymentMethod: paymentMethod || "Cash",
-                paymentType: "Renewal",
-                status: "Success",
-                remarks: remarks || "Membership Renewal",
-            });
-
-            console.log("Payment Created:", payment._id);
-        }
-
-        // Update Client
-        client.membershipBadge = badge;
-        client.membershipDuration = Number(durationMonths);
-        client.membershipStatus = "Active";
-        client.membershipStartDate = startDate;
-        client.membershipEndDate = endDate;
-
-        client.totalFees = fees;
-        client.amountPaid = paid;
-        client.balanceDue = balanceDue;
-
-        await client.save();
-
-        console.log("Client Updated:", client._id);
-
-        return res.status(200).json({
-            success: true,
-            message: "Membership renewed successfully.",
-            membership,
-            client,
-        });
-
-    } catch (err) {
-        console.error("========== RENEW MEMBERSHIP ERROR ==========");
-        console.error(err);
-        console.error(err.stack);
-
-        return res.status(500).json({
+      }
+  
+      // ---------------------------------------
+      // Validate Trainer (Optional)
+      // ---------------------------------------
+      if (trainer) {
+        const trainerExists = await User.findById(trainer);
+  
+        if (!trainerExists) {
+          return res.status(404).json({
             success: false,
-            message: err.message,
-        });
+            message: "Trainer not found.",
+          });
+        }
+  
+        if (trainerExists.gym.toString() !== gym.toString()) {
+          return res.status(400).json({
+            success: false,
+            message: "Trainer does not belong to selected gym.",
+          });
+        }
+      }
+  
+      // ---------------------------------------
+      // Calculate Membership Dates
+      // ---------------------------------------
+      const start = new Date(startDate);
+      const end = new Date(start);
+  
+      switch (plan.durationType) {
+        case "Days":
+          end.setDate(end.getDate() + plan.duration);
+          break;
+  
+        case "Months":
+          end.setMonth(end.getMonth() + plan.duration);
+          break;
+  
+        case "Years":
+          end.setFullYear(end.getFullYear() + plan.duration);
+          break;
+      }
+  
+      const durationInDays = Math.ceil(
+        (end.getTime() - start.getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
+  
+      // ---------------------------------------
+      // Pricing
+      // ---------------------------------------
+      const admission = Number(admissionFee ?? 0);
+  
+      const fee = Number(
+        membershipFee ?? plan.amount
+      );
+  
+      const taxAmount = Number(
+        tax ?? plan.tax
+      );
+  
+      const discountAmount = Number(
+        discount ?? plan.discount
+      );
+  
+      const totalAmount =
+        admission +
+        fee +
+        taxAmount -
+        discountAmount;
+  
+      const paid = Number(paidAmount ?? 0);
+  
+      // ---------------------------------------
+      // Membership Number
+      // ---------------------------------------
+      const membershipNumber =
+        await generateMembershipNumber();
+            // ---------------------------------------
+    // Create Membership
+    // ---------------------------------------
+    const membership = await Membership.create({
+        gym,
+        branch,
+        member,
+        trainer: trainer || null,
+        membershipPlan,
+  
+        membershipNumber,
+  
+        startDate: start,
+        endDate: end,
+        durationInDays,
+  
+        admissionFee: admission,
+        membershipFee: fee,
+        tax: taxAmount,
+        discount: discountAmount,
+  
+        totalAmount,
+        paidAmount: paid,
+  
+        notes,
+  
+        createdBy: req.user._id,
+      });
+  
+      // ---------------------------------------
+      // Update Member
+      // ---------------------------------------
+      memberExists.membership = membership._id;
+      memberExists.status = "Active";
+  
+      if (trainer) {
+        memberExists.trainer = trainer;
+      }
+  
+      await memberExists.save();
+  
+      // ---------------------------------------
+      // Fetch Complete Membership
+      // ---------------------------------------
+      const data = await Membership.findById(membership._id)
+        .populate("gym", "gymName gymCode")
+        .populate("branch", "branchName branchCode")
+        .populate(
+          "member",
+          "memberCode fullName phone email"
+        )
+        .populate(
+          "trainer",
+          "employeeId fullName email"
+        )
+        .populate(
+          "membershipPlan",
+          "planCode planName duration durationType amount finalAmount"
+        )
+        .populate(
+          "createdBy",
+          "employeeId fullName"
+        );
+  
+      // ---------------------------------------
+      // Success Response
+      // ---------------------------------------
+      return res.status(201).json({
+        success: true,
+        message: "Membership created successfully.",
+        data,
+      });
+  
+    } catch (error) {
+      console.error("Create Membership Error:", error);
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
     }
-};
-
-// ------------------------------------------------------
-// Membership History
-// ------------------------------------------------------
-exports.getMembershipHistory = async (req, res) => {
+  };
+  // ======================================================
+// Get All Memberships
+// ======================================================
+const getMemberships = async (req, res) => {
     try {
-        const memberships = await Membership.find({
-            client: req.params.clientId,
-        }).sort({
+      const page = Number(req.query.page) || 1;
+      const limit = Number(req.query.limit) || 10;
+      const skip = (page - 1) * limit;
+  
+      const {
+        search,
+        gym,
+        branch,
+        member,
+        trainer,
+        status,
+        paymentStatus,
+      } = req.query;
+  
+      const filter = {
+        isDeleted: false,
+      };
+  
+      // -----------------------------------
+      // Filters
+      // -----------------------------------
+  
+      if (gym) filter.gym = gym;
+  
+      if (branch) filter.branch = branch;
+  
+      if (member) filter.member = member;
+  
+      if (trainer) filter.trainer = trainer;
+  
+      if (status) filter.status = status;
+  
+      if (paymentStatus)
+        filter.paymentStatus = paymentStatus;
+  
+      // -----------------------------------
+      // Search
+      // -----------------------------------
+  
+      if (search) {
+        filter.membershipNumber = {
+          $regex: search,
+          $options: "i",
+        };
+      }
+  
+      // -----------------------------------
+      // Total Count
+      // -----------------------------------
+  
+      const total =
+        await Membership.countDocuments(filter);
+  
+      // -----------------------------------
+      // Membership List
+      // -----------------------------------
+  
+      const memberships = await Membership.find(
+        filter
+      )
+        .populate(
+          "gym",
+          "gymCode gymName"
+        )
+        .populate(
+          "branch",
+          "branchCode branchName"
+        )
+        .populate(
+          "member",
+          "memberCode fullName phone"
+        )
+        .populate(
+          "trainer",
+          "employeeId fullName"
+        )
+        .populate(
+          "membershipPlan",
+          "planCode planName duration amount"
+        )
+        .populate(
+          "createdBy",
+          "employeeId fullName"
+        )
+        .sort({
+          createdAt: -1,
+        })
+        .skip(skip)
+        .limit(limit);
+  
+      // -----------------------------------
+      // Response
+      // -----------------------------------
+  
+      return res.status(200).json({
+        success: true,
+        totalRecords: total,
+        currentPage: page,
+        totalPages: Math.ceil(
+          total / limit
+        ),
+        pageSize: limit,
+        data: memberships,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Get Memberships Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  // ======================================================
+// Get Single Membership
+// ======================================================
+const getMembership = async (req, res) => {
+    try {
+      const membership = await Membership.findOne({
+        _id: req.params.id,
+        isDeleted: false,
+      })
+        .populate("gym", "gymCode gymName")
+        .populate("branch", "branchCode branchName")
+        .populate(
+          "member",
+          "memberCode fullName phone email"
+        )
+        .populate(
+          "trainer",
+          "employeeId fullName email"
+        )
+        .populate("membershipPlan")
+        .populate(
+          "createdBy",
+          "employeeId fullName"
+        );
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
+        });
+      }
+  
+      return res.status(200).json({
+        success: true,
+        data: membership,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Get Membership Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  
+  // ======================================================
+  // Get Memberships By Member
+  // ======================================================
+  const getMembershipsByMember = async (
+    req,
+    res
+  ) => {
+    try {
+      const memberships =
+        await Membership.find({
+          member: req.params.memberId,
+          isDeleted: false,
+        })
+          .populate(
+            "gym",
+            "gymCode gymName"
+          )
+          .populate(
+            "branch",
+            "branchCode branchName"
+          )
+          .populate(
+            "trainer",
+            "employeeId fullName"
+          )
+          .populate(
+            "membershipPlan",
+            "planCode planName duration amount"
+          )
+          .sort({
             createdAt: -1,
-        });
-
-        res.json(memberships);
-
-    } catch (err) {
-        res.status(500).json({
-            message: err.message,
-        });
+          });
+  
+      return res.status(200).json({
+        success: true,
+        count: memberships.length,
+        data: memberships,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Get Member Memberships Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
     }
-};
-
-// ------------------------------------------------------
-// Current Membership
-// ------------------------------------------------------
-exports.getCurrentMembership = async (req, res) => {
+  };
+  // ======================================================
+// Renew Membership
+// ======================================================
+const renewMembership = async (req, res) => {
     try {
-
-        const membership = await Membership.findOne({
-            client: req.params.clientId,
-            status: "Active",
+      const { id } = req.params;
+  
+      const {
+        startDate,
+        membershipPlan,
+        trainer,
+        admissionFee,
+        membershipFee,
+        tax,
+        discount,
+        paidAmount,
+        notes,
+      } = req.body;
+  
+      // ---------------------------------------
+      // Find Existing Membership
+      // ---------------------------------------
+      const oldMembership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!oldMembership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
         });
-
-        if (!membership) {
-            return res.status(404).json({
-                message: "No active membership",
-            });
-        }
-
-        res.json(membership);
-
-    } catch (err) {
-        res.status(500).json({
-            message: err.message,
+      }
+  
+      // ---------------------------------------
+      // Validate Membership Plan
+      // ---------------------------------------
+      const plan = await MembershipPlan.findOne({
+        _id: membershipPlan || oldMembership.membershipPlan,
+        status: "Active",
+      });
+  
+      if (!plan) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership plan not found.",
         });
+      }
+  
+      // ---------------------------------------
+      // Expire Previous Membership
+      // ---------------------------------------
+      oldMembership.status = "Expired";
+      oldMembership.renewalDate = new Date();
+  
+      await oldMembership.save();
+  
+      // ---------------------------------------
+      // Calculate Dates
+      // ---------------------------------------
+      const start = startDate
+        ? new Date(startDate)
+        : new Date();
+  
+      const end = new Date(start);
+  
+      switch (plan.durationType) {
+        case "Days":
+          end.setDate(end.getDate() + plan.duration);
+          break;
+  
+        case "Months":
+          end.setMonth(end.getMonth() + plan.duration);
+          break;
+  
+        case "Years":
+          end.setFullYear(end.getFullYear() + plan.duration);
+          break;
+      }
+  
+      const durationInDays = Math.ceil(
+        (end.getTime() - start.getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
+  
+      // ---------------------------------------
+      // Pricing
+      // ---------------------------------------
+      const admission = Number(admissionFee ?? 0);
+  
+      const fee = Number(
+        membershipFee ?? plan.amount
+      );
+  
+      const taxAmount = Number(
+        tax ?? plan.tax
+      );
+  
+      const discountAmount = Number(
+        discount ?? plan.discount
+      );
+  
+      const totalAmount =
+        admission +
+        fee +
+        taxAmount -
+        discountAmount;
+  
+      const paid = Number(paidAmount ?? 0);
+  
+      // ---------------------------------------
+      // Membership Number
+      // ---------------------------------------
+      const membershipNumber =
+        await generateMembershipNumber();
+            // ---------------------------------------
+    // Create Renewed Membership
+    // ---------------------------------------
+    const renewedMembership =
+    await Membership.create({
+      gym: oldMembership.gym,
+      branch: oldMembership.branch,
+      member: oldMembership.member,
+
+      trainer:
+        trainer || oldMembership.trainer,
+
+      membershipPlan:
+        membershipPlan ||
+        oldMembership.membershipPlan,
+
+      membershipNumber,
+
+      startDate: start,
+      endDate: end,
+      durationInDays,
+
+      admissionFee: admission,
+      membershipFee: fee,
+      tax: taxAmount,
+      discount: discountAmount,
+
+      totalAmount,
+      paidAmount: paid,
+
+      renewedFrom: oldMembership._id,
+
+      notes:
+        notes ||
+        oldMembership.notes,
+
+      createdBy: req.user._id,
+    });
+
+  // ---------------------------------------
+  // Update Member
+  // ---------------------------------------
+  await Member.findByIdAndUpdate(
+    oldMembership.member,
+    {
+      membership: renewedMembership._id,
+      trainer:
+        trainer || oldMembership.trainer,
+      status: "Active",
     }
+  );
+
+  // ---------------------------------------
+  // Return Response
+  // ---------------------------------------
+  const data =
+    await Membership.findById(
+      renewedMembership._id
+    )
+      .populate(
+        "gym",
+        "gymCode gymName"
+      )
+      .populate(
+        "branch",
+        "branchCode branchName"
+      )
+      .populate(
+        "member",
+        "memberCode fullName phone email"
+      )
+      .populate(
+        "trainer",
+        "employeeId fullName"
+      )
+      .populate(
+        "membershipPlan",
+        "planCode planName duration amount"
+      )
+      .populate(
+        "renewedFrom",
+        "membershipNumber startDate endDate"
+      );
+
+  return res.status(201).json({
+    success: true,
+    message:
+      "Membership renewed successfully.",
+    data,
+  });
+
+} catch (error) {
+  console.error(
+    "Renew Membership Error:",
+    error
+  );
+
+  return res.status(500).json({
+    success: false,
+    message: "Server Error",
+    error: error.message,
+  });
+}
 };
 
-// ------------------------------------------------------
-// Cancel Membership
-// ------------------------------------------------------
-exports.cancelMembership = async (req, res) => {
+// ======================================================
+// Freeze Membership
+// ======================================================
+const freezeMembership = async (
+req,
+res
+) => {
+try {
+  const { id } = req.params;
+
+  const {
+    freezeReason,
+    freezeStartDate,
+    freezeEndDate,
+  } = req.body;
+
+  const membership =
+    await Membership.findOne({
+      _id: id,
+      isDeleted: false,
+    });
+
+  if (!membership) {
+    return res.status(404).json({
+      success: false,
+      message:
+        "Membership not found.",
+    });
+  }
+
+  if (membership.status !== "Active") {
+    return res.status(400).json({
+      success: false,
+      message:
+        "Only active memberships can be frozen.",
+    });
+  }
+
+  membership.isFrozen = true;
+  membership.status = "Frozen";
+
+  membership.freezeReason =
+    freezeReason || "";
+
+  membership.freezeStartDate =
+    freezeStartDate;
+
+  membership.freezeEndDate =
+    freezeEndDate;
+
+  await membership.save();
+
+  return res.status(200).json({
+    success: true,
+    message:
+      "Membership frozen successfully.",
+    data: membership,
+  });
+
+} catch (error) {
+  console.error(
+    "Freeze Membership Error:",
+    error
+  );
+
+  return res.status(500).json({
+    success: false,
+    message: "Server Error",
+    error: error.message,
+  });
+}
+};
+// ======================================================
+// Unfreeze Membership
+// ======================================================
+const unfreezeMembership = async (req, res) => {
     try {
-
-        const membership = await Membership.findById(
-            req.params.membershipId
-        );
-
-        if (!membership) {
-            return res.status(404).json({
-                message: "Membership not found",
-            });
-        }
-
-        membership.status = "Cancelled";
-
-        await membership.save();
-
-        await Client.findByIdAndUpdate(
-            membership.client,
-            {
-                membershipStatus: "Cancelled",
-            }
-        );
-
-        res.json({
-            message: "Membership cancelled successfully",
+      const { id } = req.params;
+  
+      const membership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
         });
-
-    } catch (err) {
-        res.status(500).json({
-            message: err.message,
+      }
+  
+      if (!membership.isFrozen) {
+        return res.status(400).json({
+          success: false,
+          message: "Membership is not frozen.",
         });
+      }
+  
+      membership.isFrozen = false;
+      membership.status = "Active";
+  
+      membership.freezeReason = "";
+      membership.freezeStartDate = null;
+      membership.freezeEndDate = null;
+  
+      await membership.save();
+  
+      return res.status(200).json({
+        success: true,
+        message: "Membership unfrozen successfully.",
+        data: membership,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Unfreeze Membership Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
     }
-};
+  };
+  
+  // ======================================================
+  // Cancel Membership
+  // ======================================================
+  const cancelMembership = async (req, res) => {
+    try {
+      const { id } = req.params;
+  
+      const { notes } = req.body;
+  
+      const membership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
+        });
+      }
+  
+      if (membership.status === "Cancelled") {
+        return res.status(400).json({
+          success: false,
+          message: "Membership is already cancelled.",
+        });
+      }
+  
+      membership.status = "Cancelled";
+  
+      if (notes) {
+        membership.notes = notes;
+      }
+  
+      await membership.save();
+  
+      // Update Member Status
+      await Member.findByIdAndUpdate(
+        membership.member,
+        {
+          status: "Inactive",
+        }
+      );
+  
+      return res.status(200).json({
+        success: true,
+        message: "Membership cancelled successfully.",
+        data: membership,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Cancel Membership Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  // ======================================================
+// Update Membership
+// ======================================================
+const updateMembership = async (req, res) => {
+    try {
+      const { id } = req.params;
+  
+      const membership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
+        });
+      }
+  
+      const {
+        trainer,
+        membershipPlan,
+        admissionFee,
+        membershipFee,
+        tax,
+        discount,
+        paidAmount,
+        notes,
+      } = req.body;
+  
+      // ---------------------------------------
+      // Validate Trainer
+      // ---------------------------------------
+      if (trainer) {
+        const trainerExists = await User.findById(trainer);
+  
+        if (!trainerExists) {
+          return res.status(404).json({
+            success: false,
+            message: "Trainer not found.",
+          });
+        }
+  
+        membership.trainer = trainer;
+      }
+  
+      // ---------------------------------------
+      // Validate Membership Plan
+      // ---------------------------------------
+      if (membershipPlan) {
+        const plan = await MembershipPlan.findOne({
+          _id: membershipPlan,
+          status: "Active",
+        });
+  
+        if (!plan) {
+          return res.status(404).json({
+            success: false,
+            message: "Membership plan not found.",
+          });
+        }
+  
+        membership.membershipPlan = membershipPlan;
+      }
+  
+      // ---------------------------------------
+      // Update Pricing
+      // ---------------------------------------
+      if (admissionFee !== undefined)
+        membership.admissionFee = Number(admissionFee);
+  
+      if (membershipFee !== undefined)
+        membership.membershipFee = Number(membershipFee);
+  
+      if (tax !== undefined)
+        membership.tax = Number(tax);
+  
+      if (discount !== undefined)
+        membership.discount = Number(discount);
+  
+      if (paidAmount !== undefined)
+        membership.paidAmount = Number(paidAmount);
+  
+      if (notes !== undefined)
+        membership.notes = notes;
+  
+      // ---------------------------------------
+      // Recalculate Total
+      // ---------------------------------------
+      membership.totalAmount =
+        membership.admissionFee +
+        membership.membershipFee +
+        membership.tax -
+        membership.discount;
+  
+      // balanceAmount & paymentStatus
+      // will be recalculated by the model pre-save hook
+  
+      await membership.save();
+  
+      const updatedMembership =
+        await Membership.findById(membership._id)
+          .populate(
+            "gym",
+            "gymCode gymName"
+          )
+          .populate(
+            "branch",
+            "branchCode branchName"
+          )
+          .populate(
+            "member",
+            "memberCode fullName"
+          )
+          .populate(
+            "trainer",
+            "employeeId fullName"
+          )
+          .populate(
+            "membershipPlan",
+            "planCode planName"
+          );
+  
+      return res.status(200).json({
+        success: true,
+        message: "Membership updated successfully.",
+        data: updatedMembership,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Update Membership Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  
+  // ======================================================
+  // Update Membership Status
+  // ======================================================
+  const updateMembershipStatus = async (
+    req,
+    res
+  ) => {
+    try {
+      const { id } = req.params;
+  
+      const { status } = req.body;
+  
+      const allowedStatuses = [
+        "Active",
+        "Expired",
+        "Frozen",
+        "Cancelled",
+      ];
+  
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid membership status.",
+        });
+      }
+  
+      const membership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
+        });
+      }
+  
+      membership.status = status;
+  
+      if (status === "Frozen") {
+        membership.isFrozen = true;
+      } else {
+        membership.isFrozen = false;
+      }
+  
+      await membership.save();
+  
+      return res.status(200).json({
+        success: true,
+        message: "Membership status updated successfully.",
+        data: membership,
+      });
+  
+    } catch (error) {
+      console.error(
+        "Update Membership Status Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  // ======================================================
+// Delete Membership (Soft Delete)
+// ======================================================
+const deleteMembership = async (req, res) => {
+    try {
+      const { id } = req.params;
+  
+      const membership = await Membership.findOne({
+        _id: id,
+        isDeleted: false,
+      });
+  
+      if (!membership) {
+        return res.status(404).json({
+          success: false,
+          message: "Membership not found.",
+        });
+      }
+  
+      // Prevent deleting active memberships
+      if (membership.status === "Active") {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Active memberships cannot be deleted. Cancel or expire it first.",
+        });
+      }
+  
+      // Soft Delete
+      membership.isDeleted = true;
+  
+      await membership.save();
+  
+      return res.status(200).json({
+        success: true,
+        message: "Membership deleted successfully.",
+      });
+  
+    } catch (error) {
+      console.error(
+        "Delete Membership Error:",
+        error
+      );
+  
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+        error: error.message,
+      });
+    }
+  };
+  
+  // ======================================================
+  // Module Exports
+  // ======================================================
+  
+  module.exports = {
+    createMembership,
+    getMemberships,
+    getMembership,
+    getMembershipsByMember,
+    renewMembership,
+    freezeMembership,
+    unfreezeMembership,
+    cancelMembership,
+    updateMembership,
+    updateMembershipStatus,
+    deleteMembership,
+  };

@@ -3,36 +3,166 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createDiet,
   getDiets,
-  getClientDiets,
   getDiet,
+  getDietsByMember,
+  searchDiets,
   updateDiet,
+  completeDiet,
+  cancelDiet,
   deleteDiet,
+  getDietStatistics,
+  getTodayDiets,
 } = require("../controllers/dietController");
 
-// Create diet
-router.post("/", authMiddleware, createDiet);
+// =====================================================
+// Create Diet
+// =====================================================
 
-// Get all diets of logged-in trainer
-router.get("/", authMiddleware, getDiets);
-
-// Get diets of one client
-router.get(
-  "/client/:clientId",
+router.post(
+  "/",
   authMiddleware,
-  getClientDiets
+  authorizeRoles(
+    "SuperAdmin",
+    "GymAdmin",
+    "Trainer"
+  ),
+  authorizePermission("DIET_CREATE"),
+  createDiet
 );
 
-// Get single diet
-router.get("/:id", authMiddleware, getDiet);
+// =====================================================
+// Search Diets
+// =====================================================
 
-// Update diet
-router.put("/:id", authMiddleware, updateDiet);
+router.get(
+  "/search",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  searchDiets
+);
 
-// Delete diet
-router.delete("/:id", authMiddleware, deleteDiet);
+// =====================================================
+// Diet Statistics
+// =====================================================
+
+router.get(
+  "/statistics",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  getDietStatistics
+);
+
+// =====================================================
+// Today's Diet Plans
+// =====================================================
+
+router.get(
+  "/today",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  getTodayDiets
+);
+
+// =====================================================
+// Get Diets By Member
+// =====================================================
+
+router.get(
+  "/member/:memberId",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  getDietsByMember
+);
+
+// =====================================================
+// Get All Diet Plans
+// =====================================================
+
+router.get(
+  "/",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  getDiets
+);
+
+// =====================================================
+// Get Single Diet
+// =====================================================
+
+router.get(
+  "/:id",
+  authMiddleware,
+  authorizePermission("DIET_VIEW"),
+  getDiet
+);
+
+// =====================================================
+// Update Diet
+// =====================================================
+
+router.put(
+  "/:id",
+  authMiddleware,
+  authorizeRoles(
+    "SuperAdmin",
+    "GymAdmin",
+    "Trainer"
+  ),
+  authorizePermission("DIET_UPDATE"),
+  updateDiet
+);
+
+// =====================================================
+// Complete Diet
+// =====================================================
+
+router.patch(
+  "/:id/complete",
+  authMiddleware,
+  authorizeRoles(
+    "SuperAdmin",
+    "GymAdmin",
+    "Trainer"
+  ),
+  authorizePermission("DIET_UPDATE"),
+  completeDiet
+);
+
+// =====================================================
+// Cancel Diet
+// =====================================================
+
+router.patch(
+  "/:id/cancel",
+  authMiddleware,
+  authorizeRoles(
+    "SuperAdmin",
+    "GymAdmin",
+    "Trainer"
+  ),
+  authorizePermission("DIET_UPDATE"),
+  cancelDiet
+);
+
+// =====================================================
+// Delete Diet
+// =====================================================
+
+router.delete(
+  "/:id",
+  authMiddleware,
+  authorizeRoles(
+    "SuperAdmin",
+    "GymAdmin"
+  ),
+  authorizePermission("DIET_DELETE"),
+  deleteDiet
+);
 
 module.exports = router;

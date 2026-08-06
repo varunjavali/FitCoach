@@ -6,45 +6,83 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 const {
   createProgress,
-  getProgressList,
-  getClientProgress,
   getProgress,
+  getSingleProgress,
+  getProgressByMember,
+  getLatestProgress,
+  searchProgress,
   updateProgress,
   deleteProgress,
+  getProgressStatistics,
 } = require("../controllers/progressController");
 
+// =====================================================
+// Protect All Routes
+// =====================================================
+
+router.use(authMiddleware);
+
+// =====================================================
 // Create Progress
-router.post("/", authMiddleware, createProgress);
+// POST /api/progress
+// =====================================================
 
-// Get all progress
-router.get("/", authMiddleware, getProgressList);
+router.post("/", createProgress);
 
-// Get progress by client
-router.get(
-  "/client/:clientId",
-  authMiddleware,
-  getClientProgress
-);
+// =====================================================
+// Search Progress
+// GET /api/progress/search
+// =====================================================
 
-// Get single progress
-router.get(
-  "/:id",
-  authMiddleware,
-  getProgress
-);
+router.get("/search", searchProgress);
 
-// Update progress
-router.put(
-  "/:id",
-  authMiddleware,
-  updateProgress
-);
+// =====================================================
+// Progress Statistics
+// GET /api/progress/statistics
+// =====================================================
 
-// Delete progress
-router.delete(
-  "/:id",
-  authMiddleware,
-  deleteProgress
-);
+router.get("/statistics", getProgressStatistics);
+
+// =====================================================
+// Latest Progress By Member
+// GET /api/progress/latest/:memberId
+// =====================================================
+
+router.get("/latest/:memberId", getLatestProgress);
+
+// =====================================================
+// Progress History By Member
+// GET /api/progress/member/:memberId
+// =====================================================
+
+router.get("/member/:memberId", getProgressByMember);
+
+// =====================================================
+// Get All Progress
+// GET /api/progress
+// =====================================================
+
+router.get("/", getProgress);
+
+// =====================================================
+// Get Single Progress
+// GET /api/progress/:id
+// =====================================================
+
+router.get("/:id", getSingleProgress);
+
+// =====================================================
+// Update Progress
+// PUT /api/progress/:id
+// =====================================================
+
+router.put("/:id", updateProgress);
+
+// =====================================================
+// Delete Progress (Soft Delete)
+// DELETE /api/progress/:id
+// =====================================================
+
+router.delete("/:id", deleteProgress);
 
 module.exports = router;

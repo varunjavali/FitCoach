@@ -1,25 +1,84 @@
 const express = require("express");
-const authMiddleware = require("../middleware/authMiddleware");
-const clientAuthMiddleware = require("../middleware/clientAuthMiddleware");
 
 const router = express.Router();
 
+const authMiddleware = require("../middleware/authMiddleware");
 
 const {
-  register,
+
+  registerUser,
+
   login,
-  clientLogin,
-  clientChangePassword,
+
+  logout,
+
+  refreshToken,
+
+  changePassword,
+
+  forgotPassword,
+
+  resetPassword,
+
+  getProfile,
+
+  updateProfile,
+
 } = require("../controllers/authController");
 
-router.post("/register", register);
+// ======================================================
+// Public Routes
+// ======================================================
 
+// Login
 router.post("/login", login);
-router.post("/client-login", clientLogin);
+
+// Refresh Token
+router.post("/refresh-token", refreshToken);
+
+// Forgot Password
+router.post("/forgot-password", forgotPassword);
+
+// Reset Password
+router.post("/reset-password", resetPassword);
+
+// ======================================================
+// Protected Routes
+// ======================================================
+
+// Register User
+router.post(
+  "/register",
+  authMiddleware,
+  registerUser
+);
+
+// Logout
+router.post(
+  "/logout",
+  authMiddleware,
+  logout
+);
+
+// Change Password
 router.put(
-  "/client-change-password",
-  clientAuthMiddleware,
-  clientChangePassword
+  "/change-password",
+  authMiddleware,
+  changePassword
+);
+
+// Get Profile
+router.get(
+  "/profile",
+  authMiddleware,
+  getProfile
+);
+
+// Update Profile
+router.put(
+  "/profile",
+  authMiddleware,
+  updateProfile
 );
 
 module.exports = router;
