@@ -3,7 +3,6 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
-const authorizeRoles = require("../middleware/roleMiddleware");
 const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
@@ -16,22 +15,15 @@ const {
   deleteBranch,
 } = require("../controllers/branchController");
 
-// =====================================================
 // Create Branch
-// =====================================================
-
 router.post(
   "/",
   authMiddleware,
-  authorizeRoles("SuperAdmin", "GymAdmin"),
   authorizePermission("BRANCH_CREATE"),
   createBranch
 );
 
-// =====================================================
 // Get All Branches
-// =====================================================
-
 router.get(
   "/",
   authMiddleware,
@@ -39,10 +31,7 @@ router.get(
   getBranches
 );
 
-// =====================================================
 // Get Gym Branches
-// =====================================================
-
 router.get(
   "/gym/:gymId",
   authMiddleware,
@@ -50,10 +39,7 @@ router.get(
   getGymBranches
 );
 
-// =====================================================
 // Get Single Branch
-// =====================================================
-
 router.get(
   "/:id",
   authMiddleware,
@@ -61,40 +47,28 @@ router.get(
   getBranch
 );
 
-// =====================================================
 // Update Branch
-// =====================================================
-
 router.put(
   "/:id",
   authMiddleware,
-  authorizeRoles("SuperAdmin", "GymAdmin"),
   authorizePermission("BRANCH_UPDATE"),
   updateBranch
 );
 
-// =====================================================
 // Update Branch Status
-// =====================================================
-
 router.patch(
   "/:id/status",
   authMiddleware,
-  authorizeRoles("SuperAdmin", "GymAdmin"),
   authorizePermission("BRANCH_UPDATE"),
   updateBranchStatus
 );
 
-// =====================================================
 // Delete Branch
-// =====================================================
-
 router.delete(
   "/:id",
   authMiddleware,
-  authorizeRoles("SuperAdmin"),
   authorizePermission("BRANCH_DELETE"),
   deleteBranch
 );
 
-module.exports = router;
+module.exports = router;

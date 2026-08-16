@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createPayment,
@@ -17,89 +18,24 @@ const {
   deletePayment,
 } = require("../controllers/paymentController");
 
-// =====================================================
 // Protect All Routes
-// =====================================================
-
 router.use(authMiddleware);
 
-// =====================================================
 // Create Payment
-// POST /api/payments
-// =====================================================
+router.post("/", authorizePermission("PAYMENT_CREATE"), createPayment);
+router.post("/collect", authorizePermission("PAYMENT_CREATE"), createPayment);
 
-router.post("/", createPayment);
+// Read / Search / Statistics
+router.get("/", authorizePermission("PAYMENT_VIEW"), getPayments);
+router.get("/search", authorizePermission("PAYMENT_VIEW"), searchPayments);
+router.get("/statistics", authorizePermission("PAYMENT_VIEW"), getPaymentStatistics);
+router.get("/member/:memberId", authorizePermission("PAYMENT_VIEW"), getPaymentsByMember);
+router.get("/membership/:membershipId", authorizePermission("PAYMENT_VIEW"), getPaymentsByMembership);
+router.get("/:id", authorizePermission("PAYMENT_VIEW"), getPayment);
 
-// =====================================================
-// Get All Payments
-// GET /api/payments
-// =====================================================
+// Update / Refund / Delete
+router.put("/:id", authorizePermission("PAYMENT_UPDATE"), updatePayment);
+router.patch("/:id/refund", authorizePermission("PAYMENT_UPDATE"), refundPayment);
+router.delete("/:id", authorizePermission("PAYMENT_DELETE"), deletePayment);
 
-router.get("/", getPayments);
-
-// =====================================================
-// Search Payments
-// GET /api/payments/search?keyword=PAY
-// =====================================================
-
-router.get("/search", searchPayments);
-
-// =====================================================
-// Payment Statistics
-// GET /api/payments/statistics
-// =====================================================
-
-router.get("/statistics", getPaymentStatistics);
-
-// =====================================================
-// Get Payments By Member
-// GET /api/payments/member/:memberId
-// =====================================================
-
-router.get(
-  "/member/:memberId",
-  getPaymentsByMember
-);
-
-// =====================================================
-// Get Payments By Membership
-// GET /api/payments/membership/:membershipId
-// =====================================================
-
-router.get(
-  "/membership/:membershipId",
-  getPaymentsByMembership
-);
-
-// =====================================================
-// Get Single Payment
-// GET /api/payments/:id
-// =====================================================
-
-router.get("/:id", getPayment);
-
-// =====================================================
-// Update Payment
-// PUT /api/payments/:id
-// =====================================================
-
-router.put("/:id", updatePayment);
-
-// =====================================================
-// Refund Payment
-// PATCH /api/payments/:id/refund
-// =====================================================
-
-router.patch(
-  "/:id/refund",
-  refundPayment
-);
-
-// =====================================================
-// Delete Payment (Soft Delete)
-// DELETE /api/payments/:id
-// =====================================================
-
-router.delete("/:id", deletePayment);
-
-module.exports = router;
+module.exports = router;

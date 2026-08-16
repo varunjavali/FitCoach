@@ -16,7 +16,6 @@ const attendanceSchema = new mongoose.Schema(
     branch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Branch",
-      required: true,
       index: true,
     },
 
@@ -34,7 +33,6 @@ const attendanceSchema = new mongoose.Schema(
     membership: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Membership",
-      required: true,
       index: true,
     },
 
@@ -145,7 +143,7 @@ const attendanceSchema = new mongoose.Schema(
 // Calculate Workout Duration
 // =====================================================
 
-attendanceSchema.pre("save", function (next) {
+attendanceSchema.pre("save", async function () {
   if (this.checkOutTime) {
     const diff =
       this.checkOutTime.getTime() -
@@ -156,8 +154,6 @@ attendanceSchema.pre("save", function (next) {
       0
     );
   }
-
-  next();
 });
 
 // =====================================================

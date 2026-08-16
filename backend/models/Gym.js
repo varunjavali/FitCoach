@@ -79,8 +79,10 @@ const gymSchema = new mongoose.Schema(
       enum: [
         "Trial",
         "Active",
+        "Pending",
         "Expired",
         "Suspended",
+        "Deactivated",
       ],
       default: "Trial",
     },
@@ -98,6 +100,30 @@ const gymSchema = new mongoose.Schema(
     totalTrainers: {
       type: Number,
       default: 0,
+    },
+
+    assignedAdmin: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    lastLoginAt: {
+      type: Date,
+    },
+
+    storageUsageBytes: {
+      type: Number,
+      default: 0,
+    },
+
+    storageLimitBytes: {
+      type: Number,
+      default: 5 * 1024 * 1024 * 1024, // Default 5GB
+    },
+
+    licenseKey: {
+      type: String,
+      default: "",
     },
 
     createdBy: {

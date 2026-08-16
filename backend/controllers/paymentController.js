@@ -59,10 +59,11 @@ async function generateReceiptNumber() {
 exports.createPayment = async (req, res) => {
   try {
 
-    const {
+    let {
       gym,
       branch,
       member,
+      memberId,
       membership,
       trainer,
       amount,
@@ -72,23 +73,33 @@ exports.createPayment = async (req, res) => {
       paymentType,
       transactionId,
       invoiceNumber,
-      notes
+      notes,
+      description
     } = req.body;
 
-    // =====================================================
-    // Validation
-    // =====================================================
+    gym = gym || req.user?.gym;
+    branch = branch || req.user?.branch;
+    member = member || memberId;
+    notes = notes || description || "";
 
-    if (
-      !gym ||
-      !branch ||
-      !member ||
-      !membership ||
-      !amount
-    ) {
+    // Sanitize paymentType to a valid enum value; frontend may omit it.
+    const VALID_PAYMENT_TYPES = [
+      "Admission Fee",
+      "Membership Fee",
+      "Renewal",
+      "Personal Training",
+      "Locker",
+      "Merchandise",
+      "Other",
+    ];
+    if (!VALID_PAYMENT_TYPES.includes(paymentType)) {
+      paymentType = "Membership Fee";
+    }
+
+    if (!gym || !amount) {
       return res.status(400).json({
         success: false,
-        message: "Required fields are missing."
+        message: "Gym and amount are required."
       });
     }
 
@@ -99,59 +110,48 @@ exports.createPayment = async (req, res) => {
       });
     }
 
-    // =====================================================
-    // Member Validation
-    // =====================================================
-
-    const memberData = await Member.findOne({
-      _id: member,
-      gym,
-      branch,
-      isDeleted: false
-    });
-
-    if (!memberData) {
-      return res.status(404).json({
-        success: false,
-        message: "Member not found."
+    let memberData = null;
+    if (member) {
+      memberData = await Member.findOne({
+        _id: member,
+        gym,
+        isDeleted: false
       });
     }
 
-    // =====================================================
-    // Membership Validation
-    // =====================================================
-
-    const membershipData = await Membership.findOne({
-      _id: membership,
-      member,
-      gym,
-      branch,
-      isDeleted: false
-    });
-
-    if (!membershipData) {
-      return res.status(404).json({
-        success: false,
-        message: "Membership not found."
+    let membershipData = null;
+    if (membership) {
+      membershipData = await Membership.findOne({
+        _id: membership,
+        gym,
+        isDeleted: false
       });
+    } else if (memberData) {
+      membershipData = await Membership.findOne({
+        member: memberData._id,
+        gym,
+        isDeleted: false
+      }).sort({ createdAt: -1 });
     }
 
     // =====================================================
-    // Membership Status Check
+    // Membership Status Check (only when a membership is linked)
     // =====================================================
 
-    if (membershipData.status === "Cancelled") {
-      return res.status(400).json({
-        success: false,
-        message: "Membership has been cancelled."
-      });
-    }
+    if (membershipData) {
+      if (membershipData.status === "Cancelled") {
+        return res.status(400).json({
+          success: false,
+          message: "Membership has been cancelled."
+        });
+      }
 
-    if (membershipData.status === "Expired") {
-      return res.status(400).json({
-        success: false,
-        message: "Membership has expired."
-      });
+      if (membershipData.status === "Expired") {
+        return res.status(400).json({
+          success: false,
+          message: "Membership has expired."
+        });
+      }
     }
 
     // =====================================================
@@ -175,10 +175,11 @@ exports.createPayment = async (req, res) => {
     }
 
     // =====================================================
-    // Prevent Over Payment
+    // Prevent Over Payment (only when a membership is linked)
     // =====================================================
 
     if (
+      membershipData &&
       membershipData.paidAmount + totalPaid >
       membershipData.totalAmount
     ) {
@@ -228,7 +229,7 @@ exports.createPayment = async (req, res) => {
 
       receivedBy: req.user._id
     });
-        // =====================================================
+    // =====================================================
     // Save Payment
     // =====================================================
 
@@ -238,29 +239,27 @@ exports.createPayment = async (req, res) => {
     // Update Membership Payment Details
     // =====================================================
 
-    membershipData.paidAmount += totalPaid;
+    if (membershipData) {
+      membershipData.paidAmount += totalPaid;
 
-    membershipData.balanceAmount =
-      membershipData.totalAmount -
-      membershipData.paidAmount;
+      membershipData.balanceAmount =
+        membershipData.totalAmount -
+        membershipData.paidAmount;
 
-    if (membershipData.balanceAmount < 0) {
-      membershipData.balanceAmount = 0;
+      if (membershipData.balanceAmount < 0) {
+        membershipData.balanceAmount = 0;
+      }
+
+      if (membershipData.balanceAmount === 0) {
+        membershipData.paymentStatus = "Paid";
+      } else if (membershipData.paidAmount > 0) {
+        membershipData.paymentStatus = "Partial";
+      } else {
+        membershipData.paymentStatus = "Pending";
+      }
+
+      await membershipData.save();
     }
-
-    // =====================================================
-    // Update Payment Status
-    // =====================================================
-
-    if (membershipData.balanceAmount === 0) {
-      membershipData.paymentStatus = "Paid";
-    } else if (membershipData.paidAmount > 0) {
-      membershipData.paymentStatus = "Partial";
-    } else {
-      membershipData.paymentStatus = "Pending";
-    }
-
-    await membershipData.save();
 
     // =====================================================
     // Fetch Saved Payment
@@ -321,17 +320,20 @@ exports.getPayments = async (req, res) => {
     const skip =
       (page - 1) * limit;
 
+    // Tenant isolation: never trust a client-supplied Gym ID over authenticated context (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const filter = {
       isDeleted: false,
+      gym: authGymId,
     };
-
-    // =====================================================
-    // Filters
-    // =====================================================
-
-    if (req.query.gym) {
-      filter.gym = req.query.gym;
-    }
 
     if (req.query.branch) {
       filter.branch = req.query.branch;
@@ -381,7 +383,7 @@ exports.getPayments = async (req, res) => {
     const payments = await Payment.find(filter)
       .populate(
         "member",
-        "memberId firstName lastName phone"
+        "memberId firstName lastName fullName phone"
       )
       .populate(
         "membership",
@@ -409,6 +411,7 @@ exports.getPayments = async (req, res) => {
       total,
       currentPage: page,
       totalPages: Math.ceil(total / limit),
+      data: payments,
       payments,
     });
 
@@ -429,8 +432,19 @@ exports.getPayments = async (req, res) => {
 exports.getPayment = async (req, res) => {
   try {
 
+    // Tenant isolation: financial records are read strictly within the acting gym.
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate("gym", "name")
@@ -486,8 +500,18 @@ exports.getPaymentsByMember = async (req, res) => {
 
     const { memberId } = req.params;
 
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const member = await Member.findOne({
       _id: memberId,
+      gym: authGymId,
       isDeleted: false,
     });
 
@@ -500,6 +524,7 @@ exports.getPaymentsByMember = async (req, res) => {
 
     const payments = await Payment.find({
       member: memberId,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate(
@@ -552,9 +577,19 @@ exports.getPaymentsByMembership = async (
 
     const { membershipId } = req.params;
 
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const membership =
       await Membership.findOne({
         _id: membershipId,
+        gym: authGymId,
         isDeleted: false,
       });
 
@@ -567,6 +602,7 @@ exports.getPaymentsByMembership = async (
 
     const payments = await Payment.find({
       membership: membershipId,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate(
@@ -623,8 +659,18 @@ exports.searchPayments = async (
       });
     }
 
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const payments = await Payment.find({
       isDeleted: false,
+      gym: authGymId,
       $or: [
         {
           paymentNumber: {
@@ -692,8 +738,19 @@ exports.searchPayments = async (
 exports.updatePayment = async (req, res) => {
   try {
 
+    // Tenant isolation: financial records are modified strictly within the acting gym.
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     });
 
@@ -882,13 +939,20 @@ exports.getPaymentStatistics = async (
 ) => {
   try {
 
+    // Tenant isolation: statistics always use the authenticated gym, never a client-supplied id.
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const filter = {
       isDeleted: false,
+      gym: authGymId,
     };
-
-    if (req.query.gym) {
-      filter.gym = req.query.gym;
-    }
 
     if (req.query.branch) {
       filter.branch = req.query.branch;
@@ -991,8 +1055,19 @@ exports.getPaymentStatistics = async (
 exports.refundPayment = async (req, res) => {
   try {
 
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     });
 
@@ -1079,8 +1154,19 @@ exports.refundPayment = async (req, res) => {
 exports.deletePayment = async (req, res) => {
   try {
 
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     });
 

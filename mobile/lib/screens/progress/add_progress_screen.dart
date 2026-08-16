@@ -8,10 +8,12 @@ import '../../services/progress_service.dart';
 
 class AddProgressScreen extends StatefulWidget {
   final ProgressModel? progress;
+  final ClientModel? client;
 
   const AddProgressScreen({
     super.key,
     this.progress,
+    this.client,
   });
 
   @override
@@ -86,48 +88,97 @@ void calculateBMI() {
 void initState() {
   super.initState();
 
-  loadClients();
+  // If client is pre-selected (from ClientProgressListScreen), use it directly
+  if (widget.client != null) {
+    selectedClient = widget.client;
+    loadingClients = false;
+    clients = [widget.client!];
 
-  if (widget.progress != null) {
-    final p = widget.progress!;
+    if (widget.progress != null) {
+      final p = widget.progress!;
 
-    selectedDate = p.date;
+      selectedDate = p.date;
 
-    weightController.text =
-        p.weight.toString();
+      weightController.text =
+          p.weight.toString();
 
-    heightController.text =
-        p.height.toString();
+      heightController.text =
+          p.height.toString();
 
-    bmiController.text =
-        p.bmi.toString();
+      bmiController.text =
+          p.bmi.toString();
 
-    bodyFatController.text =
-        p.bodyFat.toString();
+      bodyFatController.text =
+          p.bodyFat.toString();
 
-    chestController.text =
-        p.chest.toString();
+      chestController.text =
+          p.chest.toString();
 
-    waistController.text =
-        p.waist.toString();
+      waistController.text =
+          p.waist.toString();
 
-    bicepsController.text =
-        p.biceps.toString();
+      bicepsController.text =
+          p.biceps.toString();
 
-    forearmController.text =
-        p.forearm.toString();
+      forearmController.text =
+          p.forearm.toString();
 
-    thighController.text =
-        p.thigh.toString();
+      thighController.text =
+          p.thigh.toString();
 
-    shoulderController.text =
-        p.shoulder.toString();
+      shoulderController.text =
+          p.shoulder.toString();
 
-    neckController.text =
-        p.neck.toString();
+      neckController.text =
+          p.neck.toString();
 
-    notesController.text =
-        p.notes;
+      notesController.text =
+          p.notes;
+    }
+  } else {
+    loadClients();
+
+    if (widget.progress != null) {
+      final p = widget.progress!;
+
+      selectedDate = p.date;
+
+      weightController.text =
+          p.weight.toString();
+
+      heightController.text =
+          p.height.toString();
+
+      bmiController.text =
+          p.bmi.toString();
+
+      bodyFatController.text =
+          p.bodyFat.toString();
+
+      chestController.text =
+          p.chest.toString();
+
+      waistController.text =
+          p.waist.toString();
+
+      bicepsController.text =
+          p.biceps.toString();
+
+      forearmController.text =
+          p.forearm.toString();
+
+      thighController.text =
+          p.thigh.toString();
+
+      shoulderController.text =
+          p.shoulder.toString();
+
+      neckController.text =
+          p.neck.toString();
+
+      notesController.text =
+          p.notes;
+    }
   }
 }
 Future<void> loadClients() async {

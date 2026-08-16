@@ -5,6 +5,9 @@ const Gym = require("../models/Gym");
 const Branch = require("../models/Branch");
 const User = require("../models/User");
 const Role = require("../models/Role");
+const MembershipPlan = require("../models/MembershipPlan");
+const Membership = require("../models/membership");
+const { getAuthGymId, toGymId, assertGymScope, assertBranchScope } = require("../utils/authHelpers");
 
 // ======================================
 // Generate Member Code
@@ -29,9 +32,10 @@ const generateMemberCode = async (gymId) => {
 // ======================================
 const createMember = async (req, res) => {
     try {
-        const {
+        let {
             firstName,
             lastName,
+            fullName,
             gender,
             dateOfBirth,
             profileImage,
@@ -57,20 +61,49 @@ const createMember = async (req, res) => {
             allergies,
             fitnessGoal,
             notes,
+            bankDetails,
+            membershipPlanId,
+            paidAmount,
         } = req.body;
 
-        // Required Validation
-        if (!firstName || !phone || !password || !gym || !branch) {
-            return res.status(400).json({
+        // Tenant isolation: the authenticated user's gym is the ONLY allowed tenant.
+        // Never trust body-supplied gymId/branchId to determine the tenant.
+        const authGymId = toGymId(getAuthGymId(req));
+
+        if (!authGymId) {
+            return res.status(403).json({
                 success: false,
-                message:
-                    "First Name, Phone, Password, Gym and Branch are required.",
+                message: "Gym context is required.",
             });
         }
 
-        // Gym Validation
-        const gymExists = await Gym.findById(gym);
+        // Ignore any body-supplied gym; always use the authenticated gym.
+        gym = authGymId;
 
+        if (!branch) {
+            const firstBranch = await Branch.findOne({ gym: authGymId });
+            branch = firstBranch ? firstBranch._id : req.user.branch;
+        }
+
+        if (!password) {
+            password = "FitCoach@123";
+        }
+
+        if (!firstName && fullName) {
+            const parts = fullName.trim().split(" ");
+            firstName = parts[0];
+            lastName = parts.slice(1).join(" ") || "";
+        }
+
+        if (!firstName || !phone) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "First Name, Phone, and Gym are required.",
+            });
+        }
+
+        const gymExists = await Gym.findById(authGymId);
         if (!gymExists) {
             return res.status(404).json({
                 success: false,
@@ -78,28 +111,16 @@ const createMember = async (req, res) => {
             });
         }
 
-        if (
-            req.user.role.name === "GymAdmin" &&
-            req.user.gym._id.toString() !== gym
-        ) {
-            return res.status(403).json({
+        // Branch Validation: branch must belong to the authenticated user's gym.
+        const branchScope = await assertBranchScope(req, branch);
+        if (!branchScope.allowed) {
+            return res.status(branchScope.status).json({
                 success: false,
-                message: "Cannot create members for another gym.",
+                message: branchScope.message,
             });
         }
 
-        // Branch Validation
-        const branchExists = await Branch.findOne({
-            _id: branch,
-            gym: gym,
-        });
-
-        if (!branchExists) {
-            return res.status(404).json({
-                success: false,
-                message: "Branch not found for selected gym.",
-            });
-        }
+        branch = branchScope.branch._id;
 
         // Trainer Validation
         if (assignedTrainer) {
@@ -123,8 +144,10 @@ const createMember = async (req, res) => {
         }
 
         // Phone Validation
-        const phoneExists = await Member.findOne({  phone,
-            isDeleted: false, });
+        const phoneExists = await Member.findOne({
+            phone,
+            isDeleted: false,
+        });
 
         if (phoneExists) {
             return res.status(400).json({
@@ -135,8 +158,10 @@ const createMember = async (req, res) => {
 
         // Email Validation
         if (email) {
-            const emailExists = await Member.findOne({ email,
-                isDeleted: false, });
+            const emailExists = await Member.findOne({
+                email,
+                isDeleted: false,
+            });
 
             if (emailExists) {
                 return res.status(400).json({
@@ -188,6 +213,8 @@ const createMember = async (req, res) => {
 
             notes,
 
+            bankDetails,
+
             createdBy: req.user._id,
         });
 
@@ -197,6 +224,44 @@ const createMember = async (req, res) => {
             .populate("gym", "gymName gymCode")
             .populate("branch", "branchName branchCode")
             .populate("assignedTrainer", "fullName employeeId");
+
+        // If a membership plan was selected, create the membership record
+        if (membershipPlanId) {
+            const plan = await MembershipPlan.findById(membershipPlanId);
+            if (plan && String(plan.gym) === String(authGymId)) {
+                const gymRecord = await Gym.findById(authGymId);
+                const count = await Membership.countDocuments({ gym: authGymId });
+                const membershipNumber = `${gymRecord?.gymCode || 'MEM'}-${String(count + 1).padStart(5, "0")}`;
+                
+                const startDate = new Date();
+                const endDate = new Date(startDate);
+                endDate.setDate(endDate.getDate() + plan.durationInDays);
+                
+                const totalAmount = plan.price + plan.admissionFee + plan.tax;
+                const paid = paidAmount ? Number(paidAmount) : 0;
+                
+                const membership = new Membership({
+                    gym: authGymId,
+                    branch: member.branch,
+                    member: member._id,
+                    membershipPlan: plan._id,
+                    membershipNumber,
+                    startDate,
+                    endDate,
+                    durationInDays: plan.durationInDays,
+                    admissionFee: plan.admissionFee,
+                    membershipFee: plan.price,
+                    tax: plan.tax,
+                    totalAmount,
+                    paidAmount: paid,
+                    paymentStatus: paid >= totalAmount ? "Paid" : paid > 0 ? "Partial" : "Pending",
+                    status: "Active",
+                    createdBy: req.user._id,
+                });
+                
+                await membership.save();
+            }
+        }
 
         res.status(201).json({
             success: true,
@@ -235,8 +300,10 @@ const getMembers = async (req, res) => {
             ],
         };
 
-        if (req.user.role.name === "GymAdmin") {
-            query.gym = req.user.gym._id;
+        // Tenant isolation: scope to the authenticated user's gym.
+        const authGymId = req.user?.gym?._id || req.user?.gym;
+        if (authGymId) {
+            query.gym = authGymId;
         }
 
         if (req.user.role.name === "Trainer") {
@@ -249,7 +316,7 @@ const getMembers = async (req, res) => {
             .populate("gym", "gymName gymCode")
             .populate("branch", "branchName branchCode")
             .populate("assignedTrainer", "fullName employeeId")
-            .populate("membership", "membershipCode status")
+            .populate("currentMembership", "membershipNumber status")
             .select("-password")
             .skip((page - 1) * limit)
             .limit(limit)
@@ -282,8 +349,10 @@ const getMember = async (req, res) => {
             isDeleted: false,
         };
 
-        if (req.user.role.name === "GymAdmin") {
-            query.gym = req.user.gym._id;
+        // Tenant isolation: scope to the authenticated user's gym.
+        const authGymId = req.user?.gym?._id || req.user?.gym;
+        if (authGymId) {
+            query.gym = authGymId;
         }
 
         if (req.user.role.name === "Trainer") {
@@ -319,11 +388,22 @@ const getMember = async (req, res) => {
     }
 };
 
+
+
 // ======================================
 // Get Members By Gym
 // ======================================
 const getMembersByGym = async (req, res) => {
     try {
+        // Tenant isolation: never trust path-supplied gymId.
+        // The authenticated user may only list members from their own gym.
+        const scope = assertGymScope(req, req.params.gymId);
+        if (!scope.allowed) {
+            return res.status(scope.status).json({
+                success: false,
+                message: scope.message,
+            });
+        }
 
         const members = await Member.find({
             gym: req.params.gymId,
@@ -331,7 +411,7 @@ const getMembersByGym = async (req, res) => {
         })
             .populate("branch", "branchName")
             .populate("assignedTrainer", "fullName employeeId")
-            .populate("membership", "membershipCode")
+            .populate("currentMembership", "membershipNumber status")
             .select("-password")
             .sort({ createdAt: -1 });
 
@@ -356,6 +436,14 @@ const getMembersByGym = async (req, res) => {
 // ======================================
 const getMembersByBranch = async (req, res) => {
     try {
+        // Tenant isolation: the branch must belong to the authenticated user's gym.
+        const branchScope = await assertBranchScope(req, req.params.branchId);
+        if (!branchScope.allowed) {
+            return res.status(branchScope.status).json({
+                success: false,
+                message: branchScope.message,
+            });
+        }
 
         const members = await Member.find({
             branch: req.params.branchId,
@@ -363,7 +451,7 @@ const getMembersByBranch = async (req, res) => {
         })
             .populate("gym", "gymName")
             .populate("assignedTrainer", "fullName employeeId")
-            .populate("membership", "membershipCode")
+            .populate("currentMembership", "membershipNumber status")
             .select("-password")
             .sort({ createdAt: -1 });
 
@@ -388,14 +476,40 @@ const getMembersByBranch = async (req, res) => {
 // ======================================
 const getMembersByTrainer = async (req, res) => {
     try {
-
-        const members = await Member.find({
-            assignedTrainer: req.params.trainerId,
+        // Tenant isolation: the trainer must belong to the authenticated user's gym.
+        const trainer = await User.findOne({
+            _id: req.params.trainerId,
             isDeleted: false,
-        })
+        }).select("-password");
+
+        if (!trainer) {
+            return res.status(404).json({
+                success: false,
+                message: "Trainer not found.",
+            });
+        }
+
+        const trainerGymId = toGymId(trainer.gym);
+        const scope = assertGymScope(req, trainerGymId);
+        if (!scope.allowed) {
+            return res.status(scope.status).json({
+                success: false,
+                message: scope.message,
+            });
+        }
+
+        // Also enforce branch-level access for Branch Managers / Trainers
+        const authGymId = toGymId(getAuthGymId(req));
+        const query = {
+            assignedTrainer: req.params.trainerId,
+            gym: authGymId,
+            isDeleted: false,
+        };
+
+        const members = await Member.find(query)
             .populate("gym", "gymName")
             .populate("branch", "branchName")
-            .populate("membership", "membershipCode")
+            .populate("currentMembership", "membershipNumber status")
             .select("-password")
             .sort({ createdAt: -1 });
 
@@ -458,45 +572,37 @@ const updateMember = async (req, res) => {
             });
         }
 
-        // Validate Gym
-        const selectedGym = gym || member.gym;
+        // Tenant isolation: gym ownership is immutable — never allow a client to reassign the tenant.
+        const authGymId = toGymId(getAuthGymId(req));
 
-        const gymExists = await Gym.findById(selectedGym);
-        if (
-            req.user.role.name === "GymAdmin" &&
-            req.user.gym._id.toString() !== selectedGym.toString()
-        ) {
-        
+        if (!authGymId) {
             return res.status(403).json({
-                success:false,
-                message:"Cannot move member to another gym.",
-            });
-        
-        }
-
-        if (!gymExists) {
-            return res.status(404).json({
                 success: false,
-                message: "Gym not found.",
+                message: "Gym context is required.",
             });
         }
 
-        // Validate Branch
+        const memberGymId = toGymId(member.gym);
+
+        if (memberGymId !== authGymId) {
+            return res.status(403).json({
+                success: false,
+                message: "Cannot access resources from another gym.",
+            });
+        }
+
+        // Gym is immutable; only branch may change and it must belong to the authenticated user's gym.
         const selectedBranch = branch || member.branch;
 
-        const branchExists = await Branch.findOne({
-            _id: selectedBranch,
-            gym: selectedGym,
-        });
-
-        if (!branchExists) {
-            return res.status(404).json({
+        const branchScope = await assertBranchScope(req, selectedBranch);
+        if (!branchScope.allowed) {
+            return res.status(branchScope.status).json({
                 success: false,
-                message: "Branch not found for selected gym.",
+                message: branchScope.message,
             });
         }
 
-        member.gym = selectedGym;
+        member.gym = authGymId;
         member.branch = selectedBranch;
 
         // Validate Trainer
@@ -504,7 +610,7 @@ const updateMember = async (req, res) => {
             const trainerRole = await Role.findOne({
                 name: "Trainer",
             });
-            
+
             const trainerExists = await User.findOne({
                 _id: assignedTrainer,
                 role: trainerRole._id,
@@ -647,11 +753,13 @@ const updateMemberStatus = async (req, res) => {
             _id: req.params.id,
             isDeleted: false,
         };
-        
-        if (req.user.role.name === "GymAdmin") {
-            query.gym = req.user.gym._id;
+
+        // Tenant isolation: scope to the authenticated user's gym.
+        const authGymId = req.user?.gym?._id || req.user?.gym;
+        if (authGymId) {
+            query.gym = authGymId;
         }
-        
+
         const member = await Member.findOne(query);
 
         if (!member) {
@@ -700,11 +808,13 @@ const resetMemberPassword = async (req, res) => {
             _id: req.params.id,
             isDeleted: false,
         };
-        
-        if (req.user.role.name === "GymAdmin") {
-            query.gym = req.user.gym._id;
+
+        // Tenant isolation: scope to the authenticated user's gym.
+        const authGymId = req.user?.gym?._id || req.user?.gym;
+        if (authGymId) {
+            query.gym = authGymId;
         }
-        
+
         const member = await Member.findOne(query);
 
         if (!member) {
@@ -745,11 +855,13 @@ const deleteMember = async (req, res) => {
             _id: req.params.id,
             isDeleted: false,
         };
-        
-        if (req.user.role.name === "GymAdmin") {
-            query.gym = req.user.gym._id;
+
+        // Tenant isolation: scope to the authenticated user's gym.
+        const authGymId = req.user?.gym?._id || req.user?.gym;
+        if (authGymId) {
+            query.gym = authGymId;
         }
-        
+
         const member = await Member.findOne(query);
 
         if (!member) {

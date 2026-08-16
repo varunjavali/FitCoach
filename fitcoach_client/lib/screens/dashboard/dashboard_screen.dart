@@ -24,7 +24,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     HomeScreen(),
     WorkoutScreen(),
     DietScreen(),
-   // ProgressScreen(),
+    ProgressScreen(),
     ClientChatScreen(),
     ProfileScreen(),
   ];
@@ -100,10 +100,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     label: "Diet",
                   ),
 
-                  // NavigationDestination(
-                  //   icon: Icon(Icons.show_chart),
-                  //   label: "Progress",
-                  // ),
+                  NavigationDestination(
+                    icon: Icon(Icons.show_chart),
+                    label: "Progress",
+                  ),
 
                   NavigationDestination(
                     icon: Icon(Icons.chat),
@@ -122,4 +122,5 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
 }

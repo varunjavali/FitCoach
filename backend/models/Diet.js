@@ -86,7 +86,7 @@ const dietSchema = new mongoose.Schema(
     branch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Branch",
-      required: true,
+      required: false,
       index: true,
     },
 
@@ -97,7 +97,7 @@ const dietSchema = new mongoose.Schema(
     member: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Member",
-      required: true,
+      required: false,
       index: true,
     },
 
@@ -150,12 +150,12 @@ const dietSchema = new mongoose.Schema(
 
     startDate: {
       type: Date,
-      required: true,
+      required: false,
     },
 
     endDate: {
       type: Date,
-      required: true,
+      required: false,
     },
 
     day: {
@@ -169,7 +169,7 @@ const dietSchema = new mongoose.Schema(
         "Saturday",
         "Sunday",
       ],
-      required: true,
+      required: false,
       index: true,
     },
 
@@ -204,6 +204,21 @@ const dietSchema = new mongoose.Schema(
     waterIntake: {
       type: Number,
       default: 3,
+      min: 0,
+    },
+
+    // =====================================================
+    // Diet Plan Template Fields (library/template diets)
+    // =====================================================
+
+    dietType: {
+      type: String,
+      default: "",
+    },
+
+    duration: {
+      type: Number,
+      default: 0,
       min: 0,
     },
 
@@ -313,7 +328,7 @@ dietSchema.virtual("totalMeals").get(function () {
 // Auto Calculate Nutrition
 // =====================================================
 
-dietSchema.pre("save", function (next) {
+dietSchema.pre("save", async function () {
 
   this.totalCalories = this.meals.reduce(
     (sum, meal) => sum + (meal.calories || 0),
@@ -334,8 +349,6 @@ dietSchema.pre("save", function (next) {
     (sum, meal) => sum + (meal.fat || 0),
     0
   );
-
-  next();
 
 });
 

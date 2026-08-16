@@ -74,6 +74,39 @@ const planSchema = new mongoose.Schema(
       default: false,
     },
 
+    code: {
+      type: String,
+      enum: ["STARTER", "PROFESSIONAL", "ENTERPRISE", "CUSTOM"],
+      default: "STARTER",
+    },
+
+    maxBranches: {
+      type: Number,
+      default: 1, // 1 for Starter, 5 for Pro, -1 or 9999 for Unlimited Enterprise
+    },
+
+    maxEmployees: {
+      type: Number,
+      default: 5,
+    },
+
+    maxMembers: {
+      type: Number,
+      default: 100,
+    },
+
+    billingCycle: {
+      type: String,
+      enum: ["monthly", "yearly", "quarterly"],
+      default: "monthly",
+    },
+
+    backupFrequency: {
+      type: String,
+      enum: ["daily", "weekly", "monthly"],
+      default: "daily",
+    },
+
     // Active Status
     isActive: {
       type: Boolean,
@@ -84,7 +117,6 @@ const planSchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "SuperAdmin",
-      required: true,
     },
   },
   {

@@ -12,11 +12,11 @@ import 'add_diet_screen.dart';
 
 
 class ClientDietListScreen extends StatefulWidget {
-  final ClientModel client;
+  final ClientModel? client;
 
   const ClientDietListScreen({
     super.key,
-    required this.client,
+    this.client,
   });
 
   @override
@@ -66,7 +66,7 @@ class _ClientDietListScreenState
 
       final data = await dietService.getClientDiets(
         token,
-        widget.client.id,
+        widget.client?.id ?? '',
       );
 
       setState(() {
@@ -382,14 +382,14 @@ class _ClientDietListScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: _glassAppBar("${widget.client.name}'s Diet Plans"),
+      appBar: _glassAppBar("${widget.client?.name ?? 'Client'}'s Diet Plans"),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final result = await Navigator.push(
             context,
             MaterialPageRoute(
               builder: (_) =>
-                  const AddDietScreen(),
+                  AddDietScreen(client: widget.client),
             ),
           );
 

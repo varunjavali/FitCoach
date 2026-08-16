@@ -3,7 +3,6 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
-const authorizeRoles = require("../middleware/roleMiddleware");
 const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
@@ -19,26 +18,15 @@ const {
   deleteMember,
 } = require("../controllers/memberController");
 
-// ======================================================
 // Create Member
-// ======================================================
-
 router.post(
   "/",
   authMiddleware,
-  authorizeRoles(
-    "SuperAdmin",
-    "GymAdmin",
-    "Receptionist"
-  ),
   authorizePermission("MEMBER_CREATE"),
   createMember
 );
 
-// ======================================================
 // Get All Members
-// ======================================================
-
 router.get(
   "/",
   authMiddleware,
@@ -46,10 +34,7 @@ router.get(
   getMembers
 );
 
-// ======================================================
 // Get Members By Gym
-// ======================================================
-
 router.get(
   "/gym/:gymId",
   authMiddleware,
@@ -57,10 +42,7 @@ router.get(
   getMembersByGym
 );
 
-// ======================================================
 // Get Members By Branch
-// ======================================================
-
 router.get(
   "/branch/:branchId",
   authMiddleware,
@@ -68,10 +50,7 @@ router.get(
   getMembersByBranch
 );
 
-// ======================================================
 // Get Members By Trainer
-// ======================================================
-
 router.get(
   "/trainer/:trainerId",
   authMiddleware,
@@ -79,10 +58,7 @@ router.get(
   getMembersByTrainer
 );
 
-// ======================================================
 // Get Single Member
-// ======================================================
-
 router.get(
   "/:id",
   authMiddleware,
@@ -90,66 +66,36 @@ router.get(
   getMember
 );
 
-// ======================================================
 // Update Member
-// ======================================================
-
 router.put(
   "/:id",
   authMiddleware,
-  authorizeRoles(
-    "SuperAdmin",
-    "GymAdmin",
-    "Receptionist"
-  ),
   authorizePermission("MEMBER_UPDATE"),
   updateMember
 );
 
-// ======================================================
 // Update Member Status
-// ======================================================
-
 router.patch(
   "/:id/status",
   authMiddleware,
-  authorizeRoles(
-    "SuperAdmin",
-    "GymAdmin",
-    "Receptionist"
-  ),
   authorizePermission("MEMBER_UPDATE"),
   updateMemberStatus
 );
 
-// ======================================================
 // Reset Member Password
-// ======================================================
-
 router.patch(
   "/:id/reset-password",
   authMiddleware,
-  authorizeRoles(
-    "SuperAdmin",
-    "GymAdmin"
-  ),
-  authorizePermission("MEMBER_RESET_PASSWORD"),
+  authorizePermission("MEMBER_UPDATE", "MEMBER_RESET_PASSWORD"),
   resetMemberPassword
 );
 
-// ======================================================
 // Delete Member
-// ======================================================
-
 router.delete(
   "/:id",
   authMiddleware,
-  authorizeRoles(
-    "SuperAdmin",
-    "GymAdmin"
-  ),
   authorizePermission("MEMBER_DELETE"),
   deleteMember
 );
 
-module.exports = router;
+module.exports = router;

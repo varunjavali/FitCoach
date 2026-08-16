@@ -8,8 +8,8 @@ const Exercise = require("../models/Exercise");
 exports.createExercise = async (req, res) => {
   try {
     const {
-      gym,
       branch,
+      name,
       exerciseName,
       description,
       muscleGroup,
@@ -28,11 +28,24 @@ exports.createExercise = async (req, res) => {
       warnings,
     } = req.body;
 
+    // Tenant isolation: gym staff may only create exercises inside their own gym (§7).
+    // Always use the authenticated gym; ignore any gym supplied in the request body.
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const resolvedExerciseName = (exerciseName || name || "").toString().trim();
+
     // Check duplicate exercise in same gym & branch
     const existingExercise = await Exercise.findOne({
-      gym,
+      gym: authGymId,
       branch,
-      exerciseName: exerciseName.trim(),
+      exerciseName: resolvedExerciseName,
       isDeleted: false,
     });
 
@@ -44,9 +57,9 @@ exports.createExercise = async (req, res) => {
     }
 
     const exercise = await Exercise.create({
-      gym,
+      gym: authGymId,
       branch,
-      exerciseName,
+      exerciseName: resolvedExerciseName,
       description,
       muscleGroup,
       equipment,
@@ -105,11 +118,20 @@ exports.getExercises = async (req, res) => {
       limit = 20,
     } = req.query;
 
+    // Tenant isolation: never trust a client-supplied Gym ID over authenticated context (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const filter = {
       isDeleted: false,
+      gym: authGymId,
     };
-
-    if (gym) filter.gym = gym;
 
     if (branch) filter.branch = branch;
 
@@ -172,607 +194,680 @@ exports.getExercises = async (req, res) => {
 // =====================================================
 
 exports.getExercise = async (req, res) => {
-    try {
-  
-      const exercise = await Exercise.findOne({
-        _id: req.params.id,
-        isDeleted: false,
+  try {
+
+    // Tenant isolation: exercise records are read strictly within the acting gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const exercise = await Exercise.findOne({
+      _id: req.params.id,
+      gym: authGymId,
+      isDeleted: false,
+    })
+      .populate("gym", "gymName")
+      .populate("branch", "branchName")
+      .populate("createdBy", "firstName lastName");
+
+    if (!exercise) {
+      return res.status(404).json({
+        success: false,
+        message: "Exercise not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: exercise,
+    });
+
+  } catch (error) {
+
+    console.error("Get Exercise Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+
+  }
+};
+
+// =====================================================
+// Search Exercises
+// GET /api/exercises/search
+// =====================================================
+
+exports.searchExercises = async (req, res) => {
+
+  try {
+
+    const {
+      gym,
+      branch,
+      keyword,
+      muscleGroup,
+      equipment,
+      category,
+      difficulty,
+      isActive,
+      page = 1,
+      limit = 20,
+    } = req.query;
+
+    // Tenant isolation: never trust a client-supplied Gym ID over authenticated context (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const filter = {
+      isDeleted: false,
+      gym: authGymId,
+    };
+
+    if (branch) filter.branch = branch;
+
+    if (keyword) {
+      filter.$or = [
+        {
+          exerciseName: {
+            $regex: keyword,
+            $options: "i",
+          },
+        },
+        {
+          description: {
+            $regex: keyword,
+            $options: "i",
+          },
+        },
+        {
+          instructions: {
+            $regex: keyword,
+            $options: "i",
+          },
+        },
+        {
+          tips: {
+            $regex: keyword,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    if (muscleGroup)
+      filter.muscleGroup = muscleGroup;
+
+    if (equipment)
+      filter.equipment = equipment;
+
+    if (category)
+      filter.category = category;
+
+    if (difficulty)
+      filter.difficulty = difficulty;
+
+    if (isActive !== undefined)
+      filter.isActive = isActive === "true";
+
+    const totalRecords =
+      await Exercise.countDocuments(filter);
+
+    const exercises = await Exercise.find(filter)
+      .populate("gym", "gymName")
+      .populate("branch", "branchName")
+      .populate("createdBy", "firstName lastName")
+      .sort({
+        exerciseName: 1,
       })
-        .populate("gym", "gymName")
-        .populate("branch", "branchName")
-        .populate("createdBy", "firstName lastName");
-  
-      if (!exercise) {
-        return res.status(404).json({
-          success: false,
-          message: "Exercise not found.",
-        });
-      }
-  
-      return res.status(200).json({
-        success: true,
-        data: exercise,
-      });
-  
-    } catch (error) {
-  
-      console.error("Get Exercise Error:", error);
-  
-      return res.status(500).json({
-        success: false,
-        message: error.message,
-      });
-  
-    }
-  };
-  
-  // =====================================================
-  // Search Exercises
-  // GET /api/exercises/search
-  // =====================================================
-  
-  exports.searchExercises = async (req, res) => {
-  
-    try {
-  
-      const {
-        gym,
-        branch,
-        keyword,
-        muscleGroup,
-        equipment,
-        category,
-        difficulty,
-        isActive,
-        page = 1,
-        limit = 20,
-      } = req.query;
-  
-      const filter = {
-        isDeleted: false,
-      };
-  
-      if (gym) filter.gym = gym;
-  
-      if (branch) filter.branch = branch;
-  
-      if (keyword) {
-        filter.$or = [
-          {
-            exerciseName: {
-              $regex: keyword,
-              $options: "i",
-            },
-          },
-          {
-            description: {
-              $regex: keyword,
-              $options: "i",
-            },
-          },
-          {
-            instructions: {
-              $regex: keyword,
-              $options: "i",
-            },
-          },
-          {
-            tips: {
-              $regex: keyword,
-              $options: "i",
-            },
-          },
-        ];
-      }
-  
-      if (muscleGroup)
-        filter.muscleGroup = muscleGroup;
-  
-      if (equipment)
-        filter.equipment = equipment;
-  
-      if (category)
-        filter.category = category;
-  
-      if (difficulty)
-        filter.difficulty = difficulty;
-  
-      if (isActive !== undefined)
-        filter.isActive = isActive === "true";
-  
-      const totalRecords =
-        await Exercise.countDocuments(filter);
-  
-      const exercises = await Exercise.find(filter)
-        .populate("gym", "gymName")
-        .populate("branch", "branchName")
-        .populate("createdBy", "firstName lastName")
-        .sort({
-          exerciseName: 1,
-        })
-        .skip((page - 1) * Number(limit))
-        .limit(Number(limit));
-  
-      return res.status(200).json({
-  
-        success: true,
-  
-        totalRecords,
-  
-        currentPage: Number(page),
-  
-        totalPages: Math.ceil(
-          totalRecords / Number(limit)
-        ),
-  
-        count: exercises.length,
-  
-        data: exercises,
-  
-      });
-  
-    } catch (error) {
-  
-      console.error(
-        "Search Exercise Error:",
-        error
-      );
-  
-      return res.status(500).json({
-  
-        success: false,
-  
-        message: error.message,
-  
-      });
-  
-    }
-  
-  };
-  // =====================================================
+      .skip((page - 1) * Number(limit))
+      .limit(Number(limit));
+
+    return res.status(200).json({
+
+      success: true,
+
+      totalRecords,
+
+      currentPage: Number(page),
+
+      totalPages: Math.ceil(
+        totalRecords / Number(limit)
+      ),
+
+      count: exercises.length,
+
+      data: exercises,
+
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Search Exercise Error:",
+      error
+    );
+
+    return res.status(500).json({
+
+      success: false,
+
+      message: error.message,
+
+    });
+
+  }
+
+};
+// =====================================================
 // Update Exercise
 // PUT /api/exercises/:id
 // =====================================================
 
 exports.updateExercise = async (req, res) => {
-    try {
-  
-      const {
-        exerciseName,
-        description,
-        muscleGroup,
-        equipment,
-        difficulty,
-        category,
-        defaultSets,
-        defaultReps,
-        defaultWeight,
-        defaultRest,
-        tempo,
-        image,
-        videoUrl,
-        instructions,
-        tips,
-        warnings,
-      } = req.body;
-  
-      const exercise = await Exercise.findOne({
-        _id: req.params.id,
+  try {
+
+    const {
+      exerciseName,
+      description,
+      muscleGroup,
+      equipment,
+      difficulty,
+      category,
+      defaultSets,
+      defaultReps,
+      defaultWeight,
+      defaultRest,
+      tempo,
+      image,
+      videoUrl,
+      instructions,
+      tips,
+      warnings,
+    } = req.body;
+
+    // Tenant isolation: exercise records are modified strictly within the acting gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const exercise = await Exercise.findOne({
+      _id: req.params.id,
+      gym: authGymId,
+      isDeleted: false,
+    });
+
+    if (!exercise) {
+      return res.status(404).json({
+        success: false,
+        message: "Exercise not found.",
+      });
+    }
+
+    // Check duplicate exercise name
+    if (
+      exerciseName &&
+      exerciseName !== exercise.exerciseName
+    ) {
+
+      const duplicate = await Exercise.findOne({
+        _id: { $ne: req.params.id },
+        gym: exercise.gym,
+        branch: exercise.branch,
+        exerciseName: exerciseName.trim(),
         isDeleted: false,
       });
-  
-      if (!exercise) {
-        return res.status(404).json({
+
+      if (duplicate) {
+        return res.status(400).json({
           success: false,
-          message: "Exercise not found.",
+          message: "Exercise name already exists.",
         });
       }
-  
-      // Check duplicate exercise name
-      if (
-        exerciseName &&
-        exerciseName !== exercise.exerciseName
-      ) {
-  
-        const duplicate = await Exercise.findOne({
-          _id: { $ne: req.params.id },
-          gym: exercise.gym,
-          branch: exercise.branch,
-          exerciseName: exerciseName.trim(),
-          isDeleted: false,
-        });
-  
-        if (duplicate) {
-          return res.status(400).json({
-            success: false,
-            message: "Exercise name already exists.",
-          });
-        }
-      }
-  
-      exercise.exerciseName =
-        exerciseName ?? exercise.exerciseName;
-  
-      exercise.description =
-        description ?? exercise.description;
-  
-      exercise.muscleGroup =
-        muscleGroup ?? exercise.muscleGroup;
-  
-      exercise.equipment =
-        equipment ?? exercise.equipment;
-  
-      exercise.difficulty =
-        difficulty ?? exercise.difficulty;
-  
-      exercise.category =
-        category ?? exercise.category;
-  
-      exercise.defaultSets =
-        defaultSets ?? exercise.defaultSets;
-  
-      exercise.defaultReps =
-        defaultReps ?? exercise.defaultReps;
-  
-      exercise.defaultWeight =
-        defaultWeight ?? exercise.defaultWeight;
-  
-      exercise.defaultRest =
-        defaultRest ?? exercise.defaultRest;
-  
-      exercise.tempo =
-        tempo ?? exercise.tempo;
-  
-      exercise.image =
-        image ?? exercise.image;
-  
-      exercise.videoUrl =
-        videoUrl ?? exercise.videoUrl;
-  
-      exercise.instructions =
-        instructions ?? exercise.instructions;
-  
-      exercise.tips =
-        tips ?? exercise.tips;
-  
-      exercise.warnings =
-        warnings ?? exercise.warnings;
-  
-      await exercise.save();
-  
-      const updatedExercise =
-        await Exercise.findById(exercise._id)
-          .populate("gym", "gymName")
-          .populate("branch", "branchName")
-          .populate(
-            "createdBy",
-            "firstName lastName"
-          );
-  
-      return res.status(200).json({
-        success: true,
-        message: "Exercise updated successfully.",
-        data: updatedExercise,
-      });
-  
-    } catch (error) {
-  
-      console.error(
-        "Update Exercise Error:",
-        error
-      );
-  
-      return res.status(500).json({
-        success: false,
-        message: error.message,
-      });
-  
     }
-  };
-  
-  // =====================================================
-  // Activate Exercise
-  // PATCH /api/exercises/:id/activate
-  // =====================================================
-  
-  exports.activateExercise = async (
-    req,
-    res
-  ) => {
-  
-    try {
-  
-      const exercise =
-        await Exercise.findOneAndUpdate(
-          {
-            _id: req.params.id,
-            isDeleted: false,
-          },
-          {
-            isActive: true,
-          },
-          {
-            new: true,
-          }
+
+    exercise.exerciseName =
+      exerciseName ?? exercise.exerciseName;
+
+    exercise.description =
+      description ?? exercise.description;
+
+    exercise.muscleGroup =
+      muscleGroup ?? exercise.muscleGroup;
+
+    exercise.equipment =
+      equipment ?? exercise.equipment;
+
+    exercise.difficulty =
+      difficulty ?? exercise.difficulty;
+
+    exercise.category =
+      category ?? exercise.category;
+
+    exercise.defaultSets =
+      defaultSets ?? exercise.defaultSets;
+
+    exercise.defaultReps =
+      defaultReps ?? exercise.defaultReps;
+
+    exercise.defaultWeight =
+      defaultWeight ?? exercise.defaultWeight;
+
+    exercise.defaultRest =
+      defaultRest ?? exercise.defaultRest;
+
+    exercise.tempo =
+      tempo ?? exercise.tempo;
+
+    exercise.image =
+      image ?? exercise.image;
+
+    exercise.videoUrl =
+      videoUrl ?? exercise.videoUrl;
+
+    exercise.instructions =
+      instructions ?? exercise.instructions;
+
+    exercise.tips =
+      tips ?? exercise.tips;
+
+    exercise.warnings =
+      warnings ?? exercise.warnings;
+
+    await exercise.save();
+
+    const updatedExercise =
+      await Exercise.findById(exercise._id)
+        .populate("gym", "gymName")
+        .populate("branch", "branchName")
+        .populate(
+          "createdBy",
+          "firstName lastName"
         );
-  
-      if (!exercise) {
-        return res.status(404).json({
-          success: false,
-          message: "Exercise not found.",
-        });
-      }
-  
-      return res.status(200).json({
-        success: true,
-        message: "Exercise activated successfully.",
-        data: exercise,
-      });
-  
-    } catch (error) {
-  
-      console.error(
-        "Activate Exercise Error:",
-        error
-      );
-  
-      return res.status(500).json({
-        success: false,
-        message: error.message,
-      });
-  
-    }
-  
-  };
-  
-  // =====================================================
-  // Deactivate Exercise
-  // PATCH /api/exercises/:id/deactivate
-  // =====================================================
-  
-  exports.deactivateExercise = async (
-    req,
-    res
-  ) => {
-  
-    try {
-  
-      const exercise =
-        await Exercise.findOneAndUpdate(
-          {
-            _id: req.params.id,
-            isDeleted: false,
-          },
-          {
-            isActive: false,
-          },
-          {
-            new: true,
-          }
-        );
-  
-      if (!exercise) {
-        return res.status(404).json({
-          success: false,
-          message: "Exercise not found.",
-        });
-      }
-  
-      return res.status(200).json({
-        success: true,
-        message:
-          "Exercise deactivated successfully.",
-        data: exercise,
-      });
-  
-    } catch (error) {
-  
-      console.error(
-        "Deactivate Exercise Error:",
-        error
-      );
-  
-      return res.status(500).json({
-        success: false,
-        message: error.message,
-      });
-  
-    }
-  
-  };
-  // =====================================================
-// Delete Exercise (Soft Delete)
-// DELETE /api/exercises/:id
+
+    return res.status(200).json({
+      success: true,
+      message: "Exercise updated successfully.",
+      data: updatedExercise,
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Update Exercise Error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+
+  }
+};
+
+// =====================================================
+// Activate Exercise
+// PATCH /api/exercises/:id/activate
 // =====================================================
 
-exports.deleteExercise = async (req, res) => {
-    try {
-  
-      const exercise = await Exercise.findOneAndUpdate(
+exports.activateExercise = async (
+  req,
+  res
+) => {
+
+  try {
+
+    // Tenant isolation: exercise records are modified strictly within the acting gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const exercise =
+      await Exercise.findOneAndUpdate(
         {
           _id: req.params.id,
+          gym: authGymId,
           isDeleted: false,
         },
         {
-          isDeleted: true,
+          isActive: true,
+        },
+        {
+          new: true,
+        }
+      );
+
+    if (!exercise) {
+      return res.status(404).json({
+        success: false,
+        message: "Exercise not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Exercise activated successfully.",
+      data: exercise,
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Activate Exercise Error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+
+  }
+
+};
+
+// =====================================================
+// Deactivate Exercise
+// PATCH /api/exercises/:id/deactivate
+// =====================================================
+
+exports.deactivateExercise = async (
+  req,
+  res
+) => {
+
+  try {
+
+    // Tenant isolation: exercise records are modified strictly within the acting gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const exercise =
+      await Exercise.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          gym: authGymId,
+          isDeleted: false,
+        },
+        {
           isActive: false,
         },
         {
           new: true,
         }
       );
-  
-      if (!exercise) {
-        return res.status(404).json({
-          success: false,
-          message: "Exercise not found.",
-        });
-      }
-  
-      return res.status(200).json({
-        success: true,
-        message: "Exercise deleted successfully.",
-      });
-  
-    } catch (error) {
-  
-      console.error("Delete Exercise Error:", error);
-  
-      return res.status(500).json({
+
+    if (!exercise) {
+      return res.status(404).json({
         success: false,
-        message: error.message,
+        message: "Exercise not found.",
       });
-  
     }
-  };
-  
-  // =====================================================
-  // Exercise Statistics
-  // GET /api/exercises/statistics
-  // =====================================================
-  
-  exports.getExerciseStatistics = async (req, res) => {
-    try {
-  
-      const { gym, branch } = req.query;
-  
-      const filter = {
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Exercise deactivated successfully.",
+      data: exercise,
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Deactivate Exercise Error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+
+  }
+
+};
+// =====================================================
+// Delete Exercise (Soft Delete)
+// DELETE /api/exercises/:id
+// =====================================================
+
+exports.deleteExercise = async (req, res) => {
+  try {
+
+    // Tenant isolation: exercise records are deleted strictly within the acting gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const exercise = await Exercise.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        gym: authGymId,
         isDeleted: false,
-      };
-  
-      if (gym) filter.gym = gym;
-  
-      if (branch) filter.branch = branch;
-  
-      const totalExercises =
-        await Exercise.countDocuments(filter);
-  
-      const activeExercises =
-        await Exercise.countDocuments({
-          ...filter,
-          isActive: true,
-        });
-  
-      const inactiveExercises =
-        await Exercise.countDocuments({
-          ...filter,
-          isActive: false,
-        });
-  
-      const categoryStats = await Exercise.aggregate([
-        {
-          $match: filter,
-        },
-        {
-          $group: {
-            _id: "$category",
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-  
-      const muscleGroupStats = await Exercise.aggregate([
-        {
-          $match: filter,
-        },
-        {
-          $group: {
-            _id: "$muscleGroup",
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-  
-      const equipmentStats = await Exercise.aggregate([
-        {
-          $match: filter,
-        },
-        {
-          $group: {
-            _id: "$equipment",
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-  
-      const difficultyStats = await Exercise.aggregate([
-        {
-          $match: filter,
-        },
-        {
-          $group: {
-            _id: "$difficulty",
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-  
-      return res.status(200).json({
-  
-        success: true,
-  
-        summary: {
-  
-          totalExercises,
-  
-          activeExercises,
-  
-          inactiveExercises,
-  
-        },
-  
-        categoryStats,
-  
-        muscleGroupStats,
-  
-        equipmentStats,
-  
-        difficultyStats,
-  
-      });
-  
-    } catch (error) {
-  
-      console.error(
-        "Exercise Statistics Error:",
-        error
-      );
-  
-      return res.status(500).json({
-  
+      },
+      {
+        isDeleted: true,
+        isActive: false,
+      },
+      {
+        new: true,
+      }
+    );
+
+    if (!exercise) {
+      return res.status(404).json({
         success: false,
-  
-        message: error.message,
-  
+        message: "Exercise not found.",
       });
-  
     }
-  };
+
+    return res.status(200).json({
+      success: true,
+      message: "Exercise deleted successfully.",
+    });
+
+  } catch (error) {
+
+    console.error("Delete Exercise Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+
+  }
+};
+
+// =====================================================
+// Exercise Statistics
+// GET /api/exercises/statistics
+// =====================================================
+
+exports.getExerciseStatistics = async (req, res) => {
+  try {
+
+    const { branch } = req.query;
+
+    // Tenant isolation: statistics always use the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const filter = {
+      isDeleted: false,
+      gym: authGymId,
+    };
+
+    if (branch) filter.branch = branch;
+
+    const totalExercises =
+      await Exercise.countDocuments(filter);
+
+    const activeExercises =
+      await Exercise.countDocuments({
+        ...filter,
+        isActive: true,
+      });
+
+    const inactiveExercises =
+      await Exercise.countDocuments({
+        ...filter,
+        isActive: false,
+      });
+
+    const categoryStats = await Exercise.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: "$category",
+          count: {
+            $sum: 1,
+          },
+        },
+      },
+      {
+        $sort: {
+          count: -1,
+        },
+      },
+    ]);
+
+    const muscleGroupStats = await Exercise.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: "$muscleGroup",
+          count: {
+            $sum: 1,
+          },
+        },
+      },
+      {
+        $sort: {
+          count: -1,
+        },
+      },
+    ]);
+
+    const equipmentStats = await Exercise.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: "$equipment",
+          count: {
+            $sum: 1,
+          },
+        },
+      },
+      {
+        $sort: {
+          count: -1,
+        },
+      },
+    ]);
+
+    const difficultyStats = await Exercise.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: "$difficulty",
+          count: {
+            $sum: 1,
+          },
+        },
+      },
+      {
+        $sort: {
+          count: -1,
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+
+      success: true,
+
+      summary: {
+
+        totalExercises,
+
+        activeExercises,
+
+        inactiveExercises,
+
+      },
+
+      categoryStats,
+
+      muscleGroupStats,
+
+      equipmentStats,
+
+      difficultyStats,
+
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Exercise Statistics Error:",
+      error
+    );
+
+    return res.status(500).json({
+
+      success: false,
+
+      message: error.message,
+
+    });
+
+  }
+};

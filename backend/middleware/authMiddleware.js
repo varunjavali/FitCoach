@@ -68,11 +68,16 @@ const authMiddleware = async (req, res, next) => {
         isAllowed: true,
       }).populate("permission");
 
-    const permissions =
+    let permissions =
       rolePermissions
         .map((item) => item.permission)
         .filter(Boolean)
         .map((permission) => permission.code);
+
+    if (permissions.length === 0 && Array.isArray(user.role?.permissions)) {
+      permissions = user.role.permissions;
+    }
+
 
     req.user = {
       _id: user._id,

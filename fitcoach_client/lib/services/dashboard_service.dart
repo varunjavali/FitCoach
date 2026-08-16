@@ -1,21 +1,16 @@
 import 'package:dio/dio.dart';
 
 import '../models/dashboard_model.dart';
-import 'api_service.dart';
+import 'auth_services.dart';
 
 class DashboardService {
+  final AuthService _authService = AuthService();
+
   Future<DashboardModel> getDashboard(
     String token,
   ) async {
-   final response = await ApiService.dio.get(
-  "/client-dashboard",
-      options: Options(
-        headers: {
-          "Authorization": "Bearer $token",
-        },
-      ),
-    );
+    final response = await _authService.getMemberDashboard(token);
 
-    return DashboardModel.fromJson(response.data);
+    return DashboardModel.fromJson(response);
   }
 }

@@ -2,6 +2,11 @@ const User = require("../models/User");
 const Role = require("../models/Role");
 const Permission = require("../models/Permission");
 const RolePermission = require("../models/RolePermission");
+const Branch = require("../models/Branch");
+const Member = require("../models/Member");
+const Workout = require("../models/Workout");
+const Diet = require("../models/Diet");
+const Membership = require("../models/Membership");
 
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -41,15 +46,13 @@ const getUserPermissions = async (roleId) => {
     isAllowed: true,
   }).populate("permission");
 
+  // Return plain permission code strings so the frontend can do
+  // simple array.includes("PAYMENT_VIEW") checks.
   return rolePermissions
     .map((rp) => rp.permission)
     .filter(Boolean)
-    .map((permission) => ({
-      id: permission._id,
-      module: permission.module,
-      action: permission.action,
-      code: permission.code,
-    }));
+    .map((permission) => permission.code)
+    .filter(Boolean);
 };
 
 // =====================================================
@@ -80,6 +83,51 @@ exports.registerUser = async (req, res) => {
       emergencyContactName,
       emergencyContactPhone,
     } = req.body;
+
+    // =====================================================
+    // Tenant isolation: never trust body-supplied gym/branch.
+    // The authenticated user's gym is the only allowed tenant.
+    // =====================================================
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    // Resolve the gym for the new user from the authenticated tenant.
+    const resolvedGym = gym || authGymId;
+
+    if (String(resolvedGym) !== String(authGymId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Cannot create users for another gym.",
+      });
+    }
+
+    // Resolve the branch for the new user from the authenticated tenant.
+    const resolvedBranch = branch || req.user.branch;
+
+    if (!resolvedBranch) {
+      return res.status(400).json({
+        success: false,
+        message: "Branch is required.",
+      });
+    }
+
+    const branchExists = await Branch.findOne({
+      _id: resolvedBranch,
+      gym: authGymId,
+    });
+
+    if (!branchExists) {
+      return res.status(400).json({
+        success: false,
+        message: "Branch does not belong to your gym.",
+      });
+    }
 
     // Check Existing Email
 
@@ -144,8 +192,8 @@ exports.registerUser = async (req, res) => {
       email,
       phone,
       password,
-      gym,
-      branch,
+      gym: resolvedGym,
+      branch: resolvedBranch,
       role,
       employeeId,
       designation,
@@ -193,8 +241,8 @@ exports.login = async (req, res) => {
       .populate("role")
       .populate("gym")
       .populate("branch");
-      console.log("Login Email:", email);
-console.log("User Found:", user);
+    console.log("Login Email:", email);
+    console.log("User Found:", user);
 
     if (!user) {
       return res.status(400).json({
@@ -311,7 +359,7 @@ console.log("User Found:", user);
   } catch (error) {
     console.error("LOGIN ERROR:");
     console.error(error);
-  
+
     return res.status(500).json({
       success: false,
       message: error.message,
@@ -482,8 +530,8 @@ exports.changePassword = async (req, res) => {
     } = req.body;
 
     if (!currentPassword ||
-        !newPassword ||
-        !confirmPassword) {
+      !newPassword ||
+      !confirmPassword) {
 
       return res.status(400).json({
 
@@ -868,6 +916,371 @@ exports.updateProfile = async (req, res) => {
 };
 
 // =====================================================
+// Member/Client Login
+// =====================================================
+
+exports.clientLogin = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const member = await Member.findOne({
+      email,
+      isDeleted: false,
+    }).populate("gym").populate("branch");
+
+    if (!member) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid email or password.",
+      });
+    }
+
+    if (member.status !== "Active") {
+      return res.status(403).json({
+        success: false,
+        message: `Account is ${member.status}.`,
+      });
+    }
+
+    const match = await member.comparePassword(password);
+    if (!match) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid email or password.",
+      });
+    }
+
+    member.lastLogin = new Date();
+    await member.save();
+
+    const token = jwt.sign(
+      { id: member._id, type: "member" },
+      process.env.JWT_SECRET,
+      { expiresIn: "30d" }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful.",
+      token,
+      member: {
+        _id: member._id,
+        memberCode: member.memberCode,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        fullName: member.fullName,
+        email: member.email,
+        phone: member.phone,
+        profileImage: member.profileImage,
+        gym: member.gym,
+        branch: member.branch,
+        assignedTrainer: member.assignedTrainer,
+        currentMembership: member.currentMembership,
+        status: member.status,
+        fitnessGoal: member.fitnessGoal,
+        height: member.height,
+        weight: member.weight,
+        bmi: member.bmi,
+        isFirstLogin: member.isFirstLogin,
+      },
+    });
+  } catch (error) {
+    console.error("CLIENT LOGIN ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// =====================================================
+// Member/Client Change Password
+// =====================================================
+
+exports.clientChangePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "All password fields are required.",
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Passwords do not match.",
+      });
+    }
+
+    const member = await Member.findById(req.member._id);
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Member not found.",
+      });
+    }
+
+    const match = await member.comparePassword(currentPassword);
+    if (!match) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is incorrect.",
+      });
+    }
+
+    member.password = newPassword;
+    member.isFirstLogin = false;
+    await member.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Password changed successfully.",
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// =====================================================
+// Get Member Profile
+// =====================================================
+
+exports.getMemberProfile = async (req, res) => {
+  try {
+    const member = await Member.findById(req.member._id)
+      .populate("gym")
+      .populate("branch")
+      .populate("assignedTrainer", "fullName employeeId")
+      .populate("currentMembership")
+      .select("-password");
+
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Member not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: member,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// =====================================================
+// Update Member Profile
+// =====================================================
+
+exports.updateMemberProfile = async (req, res) => {
+  try {
+    const member = await Member.findById(req.member._id);
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Member not found.",
+      });
+    }
+
+    const {
+      firstName,
+      lastName,
+      gender,
+      dob,
+      phone,
+      address,
+      city,
+      state,
+      country,
+      pincode,
+      emergencyContactName,
+      emergencyContactPhone,
+      profileImage,
+      fitnessGoal,
+      height,
+      weight,
+      bloodGroup,
+      medicalNotes,
+      allergies,
+    } = req.body;
+
+    if (firstName !== undefined) member.firstName = firstName;
+    if (lastName !== undefined) member.lastName = lastName;
+    if (gender !== undefined) member.gender = gender;
+    if (dob !== undefined) member.dateOfBirth = dob;
+    if (phone !== undefined) member.phone = phone;
+    if (address !== undefined) member.address = address;
+    if (city !== undefined) member.city = city;
+    if (state !== undefined) member.state = state;
+    if (country !== undefined) member.country = country;
+    if (pincode !== undefined) member.pincode = pincode;
+    if (emergencyContactName !== undefined) member.emergencyContactName = emergencyContactName;
+    if (emergencyContactPhone !== undefined) member.emergencyContactPhone = emergencyContactPhone;
+    if (profileImage !== undefined) member.profileImage = profileImage;
+    if (fitnessGoal !== undefined) member.fitnessGoal = fitnessGoal;
+    if (height !== undefined) member.height = height;
+    if (weight !== undefined) member.weight = weight;
+    if (bloodGroup !== undefined) member.bloodGroup = bloodGroup;
+    if (medicalNotes !== undefined) member.medicalNotes = medicalNotes;
+    if (allergies !== undefined) member.allergies = allergies;
+
+    member.updatedBy = req.member._id;
+    await member.save();
+
+    const updatedMember = await Member.findById(member._id)
+      .populate("gym")
+      .populate("branch")
+      .populate("assignedTrainer", "fullName employeeId")
+      .populate("currentMembership")
+      .select("-password");
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully.",
+      data: updatedMember,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// =====================================================
+// Get Member Dashboard
+// =====================================================
+
+exports.getMemberDashboard = async (req, res) => {
+  try {
+    const member = await Member.findById(req.member._id)
+      .populate("gym")
+      .populate("branch")
+      .populate("assignedTrainer", "fullName employeeId")
+      .populate("currentMembership")
+      .select("-password");
+
+    if (!member) {
+      return res.status(404).json({
+        success: false,
+        message: "Member not found.",
+      });
+    }
+
+    const WEEKDAYS = [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ];
+    const today = WEEKDAYS[new Date().getDay()];
+
+    // Latest workout for today (assigned by trainer)
+    const todayWorkoutDoc = await Workout.findOne({
+      member: member._id,
+      day: today,
+    }).sort({ createdAt: -1 });
+
+    // Latest diet for today (assigned by trainer)
+    const todayDietDoc = await Diet.findOne({
+      member: member._id,
+      day: today,
+    }).sort({ createdAt: -1 });
+
+    // Current active membership
+    const membershipDoc = await Membership.findOne({
+      member: member._id,
+      status: "Active",
+    }).sort({ createdAt: -1 });
+
+    const todayWorkout = todayWorkoutDoc
+      ? {
+        id: todayWorkoutDoc._id,
+        title: todayWorkoutDoc.title,
+        exerciseCount: todayWorkoutDoc.exercises.length,
+      }
+      : null;
+
+    const todayDiet = todayDietDoc
+      ? {
+        id: todayDietDoc._id,
+        title: todayDietDoc.title,
+        calories: todayDietDoc.meals.reduce(
+          (sum, meal) => sum + (meal.calories || 0),
+          0
+        ),
+      }
+      : null;
+
+    const membership = membershipDoc
+      ? {
+        id: membershipDoc._id,
+        badge: membershipDoc.badge || membershipDoc.membershipBadge,
+        durationMonths: membershipDoc.durationMonths,
+        startDate: membershipDoc.startDate,
+        endDate: membershipDoc.endDate,
+        totalFees: membershipDoc.totalFees,
+        amountPaid: membershipDoc.amountPaid,
+        balanceDue: membershipDoc.balanceDue,
+        status: membershipDoc.status,
+        remarks: membershipDoc.remarks,
+      }
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        member: {
+          id: member._id,
+          memberCode: member.memberCode,
+          name: member.fullName,
+          firstName: member.firstName,
+          lastName: member.lastName,
+          email: member.email,
+          phone: member.phone,
+          age: member.age,
+          gender: member.gender,
+          height: member.height,
+          weight: member.weight,
+          goal: member.fitnessGoal,
+          joiningDate: member.joiningDate,
+          profileImage: member.profileImage,
+        },
+        today,
+        todayWorkout,
+        todayDiet,
+        membership,
+        notifications: [],
+        upcomingSession: null,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+};
+
+// =====================================================
 // Exports
 // =====================================================
 
@@ -881,4 +1294,9 @@ module.exports = {
   resetPassword: exports.resetPassword,
   getProfile: exports.getProfile,
   updateProfile: exports.updateProfile,
+  clientLogin: exports.clientLogin,
+  clientChangePassword: exports.clientChangePassword,
+  getMemberProfile: exports.getMemberProfile,
+  updateMemberProfile: exports.updateMemberProfile,
+  getMemberDashboard: exports.getMemberDashboard,
 };

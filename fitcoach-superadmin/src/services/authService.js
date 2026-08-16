@@ -2,7 +2,17 @@ import API from "./api";
 
 const authService = {
   login: async (email, password) => {
-    const response = await API.post("/auth/login", {
+    const response = await API.post("/super-admin/login", {
+      email,
+      password,
+    });
+
+    return response.data;
+  },
+
+  register: async (name, email, password) => {
+    const response = await API.post("/super-admin/register", {
+      name,
       email,
       password,
     });
@@ -11,30 +21,12 @@ const authService = {
   },
 
   getProfile: async () => {
-    const response = await API.get("/auth/profile");
+    const response = await API.get("/super-admin/profile");
     return response.data;
   },
 
   changePassword: async (data) => {
-    const response = await API.put("/auth/change-password", data);
-    return response.data;
-  },
-
-  forgotPassword: async (email) => {
-    const response = await API.post("/auth/forgot-password", {
-      email,
-    });
-
-    return response.data;
-  },
-
-  resetPassword: async (token, password, confirmPassword) => {
-    const response = await API.post("/auth/reset-password", {
-      token,
-      password,
-      confirmPassword,
-    });
-
+    const response = await API.put("/super-admin/change-password", data);
     return response.data;
   },
 };

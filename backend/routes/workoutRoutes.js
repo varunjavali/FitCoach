@@ -29,7 +29,7 @@ router.post(
   authMiddleware,
   authorizeRoles(
     "SuperAdmin",
-    "GymAdmin",
+    "Gym Admin",
     "Trainer"
   ),
   authorizePermission("WORKOUT_CREATE"),
@@ -111,7 +111,7 @@ router.put(
   authMiddleware,
   authorizeRoles(
     "SuperAdmin",
-    "GymAdmin",
+    "Gym Admin",
     "Trainer"
   ),
   authorizePermission("WORKOUT_UPDATE"),
@@ -127,7 +127,7 @@ router.patch(
   authMiddleware,
   authorizeRoles(
     "SuperAdmin",
-    "GymAdmin",
+    "Gym Admin",
     "Trainer"
   ),
   authorizePermission("WORKOUT_UPDATE"),
@@ -143,7 +143,7 @@ router.patch(
   authMiddleware,
   authorizeRoles(
     "SuperAdmin",
-    "GymAdmin",
+    "Gym Admin",
     "Trainer"
   ),
   authorizePermission("WORKOUT_UPDATE"),
@@ -159,7 +159,7 @@ router.delete(
   authMiddleware,
   authorizeRoles(
     "SuperAdmin",
-    "GymAdmin"
+    "Gym Admin"
   ),
   authorizePermission("WORKOUT_DELETE"),
   deleteWorkout

@@ -41,12 +41,38 @@ exports.createProgress = async (req, res) => {
     } = req.body;
 
     // ===========================
-    // Validate Member
+    // Tenant isolation: progress records are always tied to the authenticated gym (§7)
     // ===========================
 
-    const memberExists = await Member.findById(member);
+    const authGymId = req.user?.gym?._id || req.user?.gym;
 
-    if (!memberExists || memberExists.isDeleted) {
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const targetGym = gym || authGymId;
+
+    if (String(authGymId) !== String(targetGym)) {
+      return res.status(403).json({
+        success: false,
+        message: "Cannot create progress for another gym.",
+      });
+    }
+
+    // ===========================
+    // Validate Member (gym-scoped)
+    // ===========================
+
+    const memberExists = await Member.findOne({
+      _id: member,
+      gym: authGymId,
+      isDeleted: false,
+    });
+
+    if (!memberExists) {
       return res.status(404).json({
         success: false,
         message: "Member not found",
@@ -54,12 +80,16 @@ exports.createProgress = async (req, res) => {
     }
 
     // ===========================
-    // Validate Membership
+    // Validate Membership (gym-scoped)
     // ===========================
 
-    const membershipExists = await Membership.findById(membership);
+    const membershipExists = await Membership.findOne({
+      _id: membership,
+      gym: authGymId,
+      isDeleted: false,
+    });
 
-    if (!membershipExists || membershipExists.isDeleted) {
+    if (!membershipExists) {
       return res.status(404).json({
         success: false,
         message: "Membership not found",
@@ -78,7 +108,7 @@ exports.createProgress = async (req, res) => {
     // ===========================
 
     const progress = await Progress.create({
-      gym,
+      gym: authGymId,
       branch,
       member,
       membership,
@@ -153,11 +183,20 @@ exports.getProgress = async (req, res) => {
     page = parseInt(page);
     limit = parseInt(limit);
 
+    // Tenant isolation: never trust a client-supplied Gym ID over authenticated context (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const filter = {
       isDeleted: false,
+      gym: authGymId,
     };
-
-    if (gym) filter.gym = gym;
 
     if (branch) filter.branch = branch;
 
@@ -215,8 +254,19 @@ exports.getProgress = async (req, res) => {
 
 exports.getSingleProgress = async (req, res) => {
   try {
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const progress = await Progress.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate("gym", "gymName")
@@ -255,9 +305,23 @@ exports.getProgressByMember = async (req, res) => {
   try {
     const { memberId } = req.params;
 
-    const memberExists = await Member.findById(memberId);
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
 
-    if (!memberExists || memberExists.isDeleted) {
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    const memberExists = await Member.findOne({
+      _id: memberId,
+      gym: authGymId,
+      isDeleted: false,
+    });
+
+    if (!memberExists) {
       return res.status(404).json({
         success: false,
         message: "Member not found",
@@ -266,6 +330,7 @@ exports.getProgressByMember = async (req, res) => {
 
     const progress = await Progress.find({
       member: memberId,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate("trainer", "firstName lastName")
@@ -297,8 +362,19 @@ exports.getLatestProgress = async (req, res) => {
   try {
     const { memberId } = req.params;
 
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const latest = await Progress.findOne({
       member: memberId,
+      gym: authGymId,
       isDeleted: false,
     })
       .populate("member", "memberId firstName lastName")
@@ -343,8 +419,20 @@ exports.searchProgress = async (req, res) => {
       });
     }
 
-    // Search matching members
+    // Tenant isolation: member search and progress records are gym-scoped (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
+    // Search matching members (gym-scoped)
     const members = await Member.find({
+      gym: authGymId,
+      isDeleted: false,
       $or: [
         {
           firstName: {
@@ -377,6 +465,7 @@ exports.searchProgress = async (req, res) => {
 
     const progress = await Progress.find({
       isDeleted: false,
+      gym: authGymId,
       member: {
         $in: memberIds,
       },
@@ -441,11 +530,21 @@ exports.updateProgress = async (req, res) => {
     } = req.body;
 
     // ==========================================
-    // Find Progress
+    // Find Progress (tenant-scoped)
     // ==========================================
+
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
 
     const progress = await Progress.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     });
 
@@ -461,9 +560,13 @@ exports.updateProgress = async (req, res) => {
     // ==========================================
 
     if (member) {
-      const memberExists = await Member.findById(member);
+      const memberExists = await Member.findOne({
+        _id: member,
+        gym: authGymId,
+        isDeleted: false,
+      });
 
-      if (!memberExists || memberExists.isDeleted) {
+      if (!memberExists) {
         return res.status(404).json({
           success: false,
           message: "Member not found",
@@ -478,9 +581,13 @@ exports.updateProgress = async (req, res) => {
     // ==========================================
 
     if (membership) {
-      const membershipExists = await Membership.findById(membership);
+      const membershipExists = await Membership.findOne({
+        _id: membership,
+        gym: authGymId,
+        isDeleted: false,
+      });
 
-      if (!membershipExists || membershipExists.isDeleted) {
+      if (!membershipExists) {
         return res.status(404).json({
           success: false,
           message: "Membership not found",
@@ -501,7 +608,8 @@ exports.updateProgress = async (req, res) => {
     // Update Fields
     // ==========================================
 
-    if (gym !== undefined) progress.gym = gym;
+    // §7: gym ownership is immutable — never allow a client to reassign the tenant.
+    if (gym !== undefined) progress.gym = authGymId;
 
     if (branch !== undefined) progress.branch = branch;
 
@@ -612,8 +720,19 @@ exports.updateProgress = async (req, res) => {
 
 exports.deleteProgress = async (req, res) => {
   try {
+    // Tenant isolation
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const progress = await Progress.findOne({
       _id: req.params.id,
+      gym: authGymId,
       isDeleted: false,
     });
 
@@ -648,13 +767,20 @@ exports.deleteProgress = async (req, res) => {
 
 exports.getProgressStatistics = async (req, res) => {
   try {
+    // Tenant isolation: statistics always use the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (!authGymId) {
+      return res.status(403).json({
+        success: false,
+        message: "Gym context is required.",
+      });
+    }
+
     const filter = {
       isDeleted: false,
+      gym: authGymId,
     };
-
-    if (req.query.gym) {
-      filter.gym = req.query.gym;
-    }
 
     if (req.query.branch) {
       filter.branch = req.query.branch;
@@ -674,32 +800,32 @@ exports.getProgressStatistics = async (req, res) => {
     const averageWeight =
       totalRecords > 0
         ? (
-            progress.reduce((sum, item) => sum + item.weight, 0) /
-            totalRecords
-          ).toFixed(2)
+          progress.reduce((sum, item) => sum + item.weight, 0) /
+          totalRecords
+        ).toFixed(2)
         : 0;
 
     const averageBodyFat =
       totalRecords > 0
         ? (
-            progress.reduce((sum, item) => sum + item.bodyFat, 0) /
-            totalRecords
-          ).toFixed(2)
+          progress.reduce((sum, item) => sum + item.bodyFat, 0) /
+          totalRecords
+        ).toFixed(2)
         : 0;
 
     const averageMuscleMass =
       totalRecords > 0
         ? (
-            progress.reduce((sum, item) => sum + item.muscleMass, 0) /
-            totalRecords
-          ).toFixed(2)
+          progress.reduce((sum, item) => sum + item.muscleMass, 0) /
+          totalRecords
+        ).toFixed(2)
         : 0;
 
     const latestRecord =
       totalRecords > 0
         ? await Progress.findById(progress[totalRecords - 1]._id)
-            .populate("member", "memberId firstName lastName")
-            .populate("trainer", "firstName lastName")
+          .populate("member", "memberId firstName lastName")
+          .populate("trainer", "firstName lastName")
         : null;
 
     return res.status(200).json({

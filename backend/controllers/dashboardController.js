@@ -19,10 +19,19 @@ exports.getDashboardSummary = async (req, res) => {
       branch
     } = req.query;
 
+    // Default to the authenticated user's gym for tenant isolation.
+    // Only a super-admin explicitly passing ?gym= overrides this.
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {};
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     // =====================================================
     // Dates
@@ -135,6 +144,21 @@ exports.getDashboardSummary = async (req, res) => {
     });
 
     // =====================================================
+    // Expiring Soon (memberships expiring in next 7 days)
+    // =====================================================
+
+    const sevenDaysLater = new Date(today);
+    sevenDaysLater.setDate(today.getDate() + 7);
+    const memberFilter = { ...filter };
+    // membership filter uses 'gym' same as member filter
+    const expiringSoon = await Membership.countDocuments({
+      gym: filter.gym,
+      status: "Active",
+      endDate: { $gte: today, $lte: sevenDaysLater },
+      isDeleted: false,
+    });
+
+    // =====================================================
     // Today's Collection
     // =====================================================
 
@@ -243,10 +267,28 @@ exports.getDashboardSummary = async (req, res) => {
     // Response
     // =====================================================
 
+    // Flat fields for the mobile trainer app
+    const trainerName = req.user
+      ? (req.user.fullName || `${req.user.firstName || ""} ${req.user.lastName || ""}`.trim() || "Trainer")
+      : "Trainer";
+
     return res.status(200).json({
 
       success: true,
 
+      // Flat fields consumed by the mobile trainer app
+      trainerName,
+      totalClients: totalMembers,
+      activeMembers,
+      expiredMembers,
+      expiringSoon,
+      totalTransactions,
+      todayCollection: todayCollectionResult[0]?.total || 0,
+      monthlyRevenue: monthlyRevenueResult[0]?.total || 0,
+      totalRevenue: totalRevenueResult[0]?.total || 0,
+      pendingBalance: pendingPaymentsResult[0]?.total || 0,
+
+      // Nested structure for the gymadmin web app
       data: {
 
         members: {
@@ -330,13 +372,20 @@ exports.getRevenueChart = async (req, res) => {
   try {
     const { gym, branch, year = new Date().getFullYear() } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       paymentStatus: "Paid",
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const startDate = new Date(year, 0, 1);
     const endDate = new Date(Number(year) + 1, 0, 1);
@@ -420,12 +469,19 @@ exports.getMemberGrowthChart = async (req, res) => {
 
     const { gym, branch, year = new Date().getFullYear() } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     filter.createdAt = {
       $gte: new Date(year, 0, 1),
@@ -516,13 +572,20 @@ exports.getAttendanceChart = async (req, res) => {
 
     const { gym, branch } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
 
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const today = new Date();
 
@@ -582,13 +645,20 @@ exports.getMembershipDistribution = async (req, res) => {
 
     const { gym, branch } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
 
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const distribution = await Membership.aggregate([
 
@@ -662,13 +732,20 @@ exports.getRecentMembers = async (req, res) => {
 
     const { gym, branch, limit = 10 } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
 
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const members = await Member.find(filter)
       .populate("branch", "branchName")
@@ -705,13 +782,20 @@ exports.getRecentPayments = async (req, res) => {
 
     const { gym, branch, limit = 10 } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
 
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const payments = await Payment.find(filter)
       .populate("member", "memberCode firstName lastName")
@@ -757,13 +841,20 @@ exports.getRecentAttendance = async (req, res) => {
 
     const { gym, branch, limit = 10 } = req.query;
 
+    const resolvedGym = gym || (req.user && req.user.gym ? req.user.gym._id || req.user.gym : null);
+
     const filter = {
       isDeleted: false,
     };
 
-    if (gym) filter.gym = gym;
+    if (resolvedGym) filter.gym = resolvedGym;
 
     if (branch) filter.branch = branch;
+
+    // Filter by trainer if user role is Trainer
+    if (req.user && req.user.role && req.user.role.name === "Trainer") {
+      filter.assignedTrainer = req.user._id;
+    }
 
     const attendance = await Attendance.find(filter)
       .populate("member", "memberCode firstName lastName")

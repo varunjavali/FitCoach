@@ -117,14 +117,14 @@ const memberSchema = new mongoose.Schema(
             type: String,
             default: "",
         },
-        lastVisit:{
-            type:Date,
-            default:null,
-            },
-            totalVisits:{
-                type:Number,
-                default:0,
-                },
+        lastVisit: {
+            type: Date,
+            default: null,
+        },
+        totalVisits: {
+            type: Number,
+            default: 0,
+        },
 
         // =========================
         // Emergency Contact
@@ -142,6 +142,16 @@ const memberSchema = new mongoose.Schema(
         emergencyRelationship: {
             type: String,
             default: "",
+        },
+
+        // =========================
+        // Bank Details
+        // =========================
+        bankDetails: {
+            bankName: { type: String, default: "" },
+            accountNumber: { type: String, default: "" },
+            ifscCode: { type: String, default: "" },
+            accountHolderName: { type: String, default: "" },
         },
 
         // =========================
@@ -219,7 +229,7 @@ const memberSchema = new mongoose.Schema(
             default: false,
         },
 
-    fitnessGoal: {
+        fitnessGoal: {
             type: String,
             enum: [
                 "Weight Loss",

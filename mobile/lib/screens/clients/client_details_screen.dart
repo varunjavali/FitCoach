@@ -7,13 +7,10 @@ import 'package:fit_coach/screens/membership/RenewMembershipScreen.dart'
 import 'package:fit_coach/screens/progress/client_progress_list_screen.dart'
     show ClientProgressListScreen;
 import 'package:flutter/material.dart';
-import 'package:fit_coach/screens/clients/update_balance_screen.dart';
-
 import '../../models/client_model.dart';
 import '../membership/MembershipHistoryScreen.dart'
     show MembershipHistoryScreen;
 import '../workouts/client_workout_list_screen.dart';
-import 'edit_client_screen.dart';
 
 class ClientDetailsScreen extends StatefulWidget {
   final ClientModel client;
@@ -446,26 +443,6 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                       },
                     ),
                     _actionCard(
-                      icon: Icons.account_balance_wallet,
-                      title: "Update\nBalance",
-                      color: Colors.indigo,
-                      onTap: () async {
-                        final updated = await Navigator.push<ClientModel>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                UpdateBalanceScreen(client: client),
-                          ),
-                        );
-
-                        if (updated != null) {
-                          setState(() {
-                            client = updated;
-                          });
-                        }
-                      },
-                    ),
-                    _actionCard(
                       icon: Icons.bar_chart,
                       title: "Reports",
                       color: Colors.deepPurple,
@@ -473,25 +450,6 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text("Coming Soon")),
                         );
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.edit,
-                      title: "Edit Client",
-                      color: _tealAccent,
-                      onTap: () async {
-                        final updated = await Navigator.push<ClientModel>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => EditClientScreen(client: client),
-                          ),
-                        );
-
-                        if (updated != null) {
-                          setState(() {
-                            client = updated;
-                          });
-                        }
                       },
                     ),
                   ],

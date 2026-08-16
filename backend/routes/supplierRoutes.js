@@ -14,27 +14,27 @@ const {
 } = require("../controllers/supplierController");
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 // Create
-router.post("/", authMiddleware, createSupplier);
+router.post("/", authMiddleware, authorizePermission("SUPPLIER_CREATE"), createSupplier);
 
 // Search & Statistics (keep before /:id)
-router.get("/search", authMiddleware, searchSuppliers);
-router.get("/statistics", authMiddleware, getSupplierStatistics);
+router.get("/search", authMiddleware, authorizePermission("SUPPLIER_VIEW"), searchSuppliers);
+router.get("/statistics", authMiddleware, authorizePermission("SUPPLIER_VIEW"), getSupplierStatistics);
 
 // Get
-router.get("/", authMiddleware, getSuppliers);
-router.get("/:id", authMiddleware, getSupplier);
+router.get("/", authMiddleware, authorizePermission("SUPPLIER_VIEW"), getSuppliers);
+router.get("/:id", authMiddleware, authorizePermission("SUPPLIER_VIEW"), getSupplier);
 
 // Update
-router.put("/:id", authMiddleware, updateSupplier);
+router.put("/:id", authMiddleware, authorizePermission("SUPPLIER_UPDATE"), updateSupplier);
 
 // Status
-router.patch("/:id/activate", authMiddleware, activateSupplier);
-router.patch("/:id/deactivate", authMiddleware, deactivateSupplier);
-
+router.patch("/:id/activate", authMiddleware, authorizePermission("SUPPLIER_UPDATE"), activateSupplier);
+router.patch("/:id/deactivate", authMiddleware, authorizePermission("SUPPLIER_UPDATE"), deactivateSupplier);
 
 // Delete
-router.delete("/:id", authMiddleware, deleteSupplier);
+router.delete("/:id", authMiddleware, authorizePermission("SUPPLIER_DELETE"), deleteSupplier);
 
-module.exports = router;
+module.exports = router;

@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createMembership,
@@ -20,48 +21,23 @@ const {
 // Protect all routes
 router.use(authMiddleware);
 
-// ======================================================
-// Membership CRUD
-// ======================================================
-
 // Create Membership
-router.post("/", createMembership);
+router.post("/", authorizePermission("MEMBERSHIP_CREATE"), createMembership);
 
-// Get All Memberships
-router.get("/", getMemberships);
+// Read
+router.get("/", authorizePermission("MEMBERSHIP_VIEW"), getMemberships);
+router.get("/member/:memberId", authorizePermission("MEMBERSHIP_VIEW"), getMembershipsByMember);
+router.get("/:id", authorizePermission("MEMBERSHIP_VIEW"), getMembership);
 
-// Get Membership History of a Member
-router.get("/member/:memberId", getMembershipsByMember);
+// Update / Actions
+router.put("/:id", authorizePermission("MEMBERSHIP_UPDATE"), updateMembership);
+router.patch("/:id/status", authorizePermission("MEMBERSHIP_UPDATE"), updateMembershipStatus);
+router.post("/:id/renew", authorizePermission("MEMBERSHIP_UPDATE"), renewMembership);
+router.patch("/:id/freeze", authorizePermission("MEMBERSHIP_UPDATE"), freezeMembership);
+router.patch("/:id/unfreeze", authorizePermission("MEMBERSHIP_UPDATE"), unfreezeMembership);
+router.patch("/:id/cancel", authorizePermission("MEMBERSHIP_UPDATE"), cancelMembership);
 
-// Get Single Membership
-router.get("/:id", getMembership);
+// Delete
+router.delete("/:id", authorizePermission("MEMBERSHIP_DELETE"), deleteMembership);
 
-// Update Membership Details
-router.put("/:id", updateMembership);
-
-// Update Membership Status
-router.patch("/:id/status", updateMembershipStatus);
-
-// ======================================================
-// Membership Actions
-// ======================================================
-
-// Renew Membership
-router.post("/:id/renew", renewMembership);
-
-// Freeze Membership
-router.patch("/:id/freeze", freezeMembership);
-
-// Unfreeze Membership
-router.patch("/:id/unfreeze", unfreezeMembership);
-
-// Cancel Membership
-router.patch("/:id/cancel", cancelMembership);
-
-// ======================================================
-// Delete Membership (Soft Delete)
-// ======================================================
-
-router.delete("/:id", deleteMembership);
-
-module.exports = router;
+module.exports = router;

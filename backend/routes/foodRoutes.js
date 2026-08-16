@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createFood,
@@ -18,22 +19,14 @@ const {
 
 router.use(authMiddleware);
 
-router.post("/", createFood);
+router.post("/", authorizePermission("FOOD_CREATE"), createFood);
+router.get("/search", authorizePermission("FOOD_VIEW"), searchFoods);
+router.get("/statistics", authorizePermission("FOOD_VIEW"), getFoodStatistics);
+router.get("/", authorizePermission("FOOD_VIEW"), getFoods);
+router.get("/:id", authorizePermission("FOOD_VIEW"), getFood);
+router.put("/:id", authorizePermission("FOOD_UPDATE"), updateFood);
+router.patch("/:id/activate", authorizePermission("FOOD_UPDATE"), activateFood);
+router.patch("/:id/deactivate", authorizePermission("FOOD_UPDATE"), deactivateFood);
+router.delete("/:id", authorizePermission("FOOD_DELETE"), deleteFood);
 
-router.get("/search", searchFoods);
-
-router.get("/statistics", getFoodStatistics);
-
-router.get("/", getFoods);
-
-router.get("/:id", getFood);
-
-router.put("/:id", updateFood);
-
-router.patch("/:id/activate", activateFood);
-
-router.patch("/:id/deactivate", deactivateFood);
-
-router.delete("/:id", deleteFood);
-
-module.exports = router;
+module.exports = router;

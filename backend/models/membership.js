@@ -258,7 +258,6 @@ membershipSchema.index({
 // Export
 // =====================================================
 
-module.exports = mongoose.model(
-  "Membership",
-  membershipSchema
-);
+module.exports =
+  mongoose.models.Membership ||
+  mongoose.model("Membership", membershipSchema);

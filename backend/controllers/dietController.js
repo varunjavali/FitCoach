@@ -18,8 +18,16 @@ exports.createDiet = async (req, res) => {
       currentMembership,
       assignedTrainer,
       dietName,
+      title,
       description,
       goal,
+      dietType,
+      calories,
+      protein,
+      carbs,
+      fats,
+      fat,
+      duration,
       startDate,
       endDate,
       day,
@@ -29,48 +37,42 @@ exports.createDiet = async (req, res) => {
       visibility,
     } = req.body;
 
-    if (
-      !gym ||
-      !branch ||
-      !member ||
-      !dietName ||
-      !startDate ||
-      !endDate ||
-      !day
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide all required fields.",
-      });
-    }
+    // Tenant isolation: diets are always tied to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
 
-    // Gym Isolation
-
-    if (
-      req.user.role.name === "GymAdmin" &&
-      req.user.gym._id.toString() !== gym
-    ) {
+    if (!authGymId) {
       return res.status(403).json({
         success: false,
-        message: "Cannot create diet for another gym.",
+        message: "Gym context is required.",
       });
     }
 
-    // Member Validation
+    const resolvedDietName = (dietName || title || "").toString().trim();
+    const resolvedGoal = goal || "General Fitness";
+    const resolvedFat = Number(fat ?? fats ?? 0);
 
-    const memberExists = await Member.findOne({
-      _id: member,
-      gym,
-      branch,
-      status: "Active",
-      isDeleted: false,
-    });
-
-    if (!memberExists) {
-      return res.status(404).json({
+    if (!resolvedDietName) {
+      return res.status(400).json({
         success: false,
-        message: "Member not found.",
+        message: "Diet plan name is required.",
       });
+    }
+
+    // Member Validation (gym-scoped) — only when a member is supplied.
+    if (member) {
+      const memberExists = await Member.findOne({
+        _id: member,
+        gym: authGymId,
+        status: "Active",
+        isDeleted: false,
+      });
+
+      if (!memberExists) {
+        return res.status(404).json({
+          success: false,
+          message: "Member not found.",
+        });
+      }
     }
 
     let membershipId = null;
@@ -80,6 +82,7 @@ exports.createDiet = async (req, res) => {
       const membership = await Membership.findOne({
         _id: currentMembership,
         member,
+        gym: authGymId,
         status: "Active",
         isDeleted: false,
       });
@@ -105,7 +108,7 @@ exports.createDiet = async (req, res) => {
       const trainer = await User.findOne({
         _id: assignedTrainer,
         role: trainerRole._id,
-        gym,
+        gym: authGymId,
         branch,
         status: "Active",
         isDeleted: false,
@@ -124,25 +127,37 @@ exports.createDiet = async (req, res) => {
 
     const diet = await Diet.create({
 
-      gym,
+      gym: authGymId,
 
-      branch,
+      branch: branch || undefined,
 
-      member,
+      member: member || undefined,
 
       currentMembership: membershipId,
 
       assignedTrainer: trainerId,
 
-      dietName,
+      dietName: resolvedDietName,
 
       description,
 
-      goal,
+      goal: resolvedGoal,
 
-      startDate,
+      dietType: dietType || "",
 
-      endDate,
+      duration: Number(duration || 0),
+
+      totalCalories: Number(calories || 0),
+
+      protein: Number(protein || 0),
+
+      carbs: Number(carbs || 0),
+
+      fat: resolvedFat,
+
+      startDate: startDate ? new Date(startDate) : undefined,
+
+      endDate: endDate ? new Date(endDate) : undefined,
 
       day,
 
@@ -201,14 +216,15 @@ exports.getDiets = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin")
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: never trust a client-supplied Gym ID over authenticated context (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       filter.assignedTrainer = req.user._id;
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
@@ -217,8 +233,7 @@ exports.getDiets = async (req, res) => {
       filter.member = req.query.member;
 
     if (req.query.assignedTrainer)
-      filter.assignedTrainer =
-        req.query.assignedTrainer;
+      filter.assignedTrainer = req.query.assignedTrainer;
 
     if (req.query.goal)
       filter.goal = req.query.goal;
@@ -238,9 +253,7 @@ exports.getDiets = async (req, res) => {
       .populate("currentMembership", "membershipNumber")
       .populate("assignedTrainer", "fullName employeeId")
       .populate("createdBy", "fullName")
-      .sort({
-        createdAt: -1,
-      })
+      .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit);
 
@@ -263,6 +276,7 @@ exports.getDiets = async (req, res) => {
   }
 
 };
+
 // =====================================================
 // Get Single Diet
 // =====================================================
@@ -276,8 +290,11 @@ exports.getDiet = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -330,8 +347,11 @@ exports.getDietsByMember = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -350,9 +370,7 @@ exports.getDietsByMember = async (req, res) => {
     const diets = await Diet.find(filter)
       .populate("assignedTrainer", "fullName employeeId")
       .populate("currentMembership", "membershipNumber")
-      .sort({
-        startDate: -1,
-      });
+      .sort({ startDate: -1 });
 
     return res.status(200).json({
 
@@ -421,16 +439,17 @@ exports.searchDiets = async (req, res) => {
 
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Gym Isolation — always tenant-scoped, never client-supplied (§7).
+
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
       filter.assignedTrainer = req.user._id;
     }
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
@@ -441,9 +460,7 @@ exports.searchDiets = async (req, res) => {
     const diets = await Diet.find(filter)
       .populate("member", "memberCode fullName")
       .populate("assignedTrainer", "fullName employeeId")
-      .sort({
-        createdAt: -1,
-      });
+      .sort({ createdAt: -1 });
 
     return res.status(200).json({
 
@@ -470,6 +487,7 @@ exports.searchDiets = async (req, res) => {
   }
 
 };
+
 // =====================================================
 // Update Diet
 // =====================================================
@@ -482,8 +500,11 @@ exports.updateDiet = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -499,10 +520,14 @@ exports.updateDiet = async (req, res) => {
       });
     }
 
+    // §7: gym ownership is immutable — never allow a client to reassign the tenant.
+    if (req.body.gym !== undefined) diet.gym = authGymId;
+
     if (req.body.currentMembership) {
 
       const membership = await Membership.findOne({
         _id: req.body.currentMembership,
+        gym: authGymId,
         status: "Active",
         isDeleted: false,
       });
@@ -527,6 +552,7 @@ exports.updateDiet = async (req, res) => {
       const trainer = await User.findOne({
         _id: req.body.assignedTrainer,
         role: trainerRole._id,
+        gym: authGymId,
         status: "Active",
         isDeleted: false,
       });
@@ -615,8 +641,12 @@ exports.completeDiet = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin")
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       query.assignedTrainer = req.user._id;
@@ -673,8 +703,12 @@ exports.cancelDiet = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin")
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       query.assignedTrainer = req.user._id;
@@ -715,7 +749,9 @@ exports.cancelDiet = async (req, res) => {
 
   }
 
-};// =====================================================
+};
+
+// =====================================================
 // Delete Diet (Soft Delete)
 // =====================================================
 
@@ -727,8 +763,12 @@ exports.deleteDiet = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin")
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       query.assignedTrainer = req.user._id;
@@ -777,14 +817,15 @@ exports.getDietStatistics = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin")
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       filter.assignedTrainer = req.user._id;
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
@@ -850,8 +891,8 @@ exports.getDietStatistics = async (req, res) => {
         averageCalories:
           total > 0
             ? Number(
-                (totalCalories / total).toFixed(2)
-              )
+              (totalCalories / total).toFixed(2)
+            )
             : 0,
 
       },
@@ -899,34 +940,24 @@ exports.getTodayDiets = async (req, res) => {
 
     };
 
-    if (req.user.role.name === "GymAdmin")
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
+    }
 
     if (req.user.role.name === "Trainer")
       filter.assignedTrainer = req.user._id;
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
 
     const diets = await Diet.find(filter)
-      .populate(
-        "member",
-        "memberCode fullName"
-      )
-      .populate(
-        "assignedTrainer",
-        "fullName employeeId"
-      )
-      .populate(
-        "currentMembership",
-        "membershipNumber"
-      )
-      .sort({
-        startDate: 1,
-      });
+      .populate("member", "memberCode fullName")
+      .populate("assignedTrainer", "fullName employeeId")
+      .populate("currentMembership", "membershipNumber")
+      .sort({ startDate: 1 });
 
     return res.status(200).json({
 

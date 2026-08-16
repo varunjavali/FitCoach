@@ -11,8 +11,9 @@ import '../../services/diet_service.dart';
 
 class AddDietScreen extends StatefulWidget {
   final DietModel? diet;
+  final ClientModel? client;
 
-  const AddDietScreen({super.key, this.diet});
+  const AddDietScreen({super.key, this.diet, this.client});
 
   @override
   State<AddDietScreen> createState() => _AddDietScreenState();
@@ -83,26 +84,53 @@ class _AddDietScreenState extends State<AddDietScreen> {
   void initState() {
     super.initState();
 
-    loadClients();
+    // If client is pre-selected (from ClientDietListScreen), use it directly
+    if (widget.client != null) {
+      selectedClient = widget.client;
+      loadingClients = false;
+      clients = [widget.client!];
+      
+      if (widget.diet != null) {
+        titleController.text = widget.diet!.title;
+        notesController.text = widget.diet!.notes;
+        selectedDay = widget.diet!.day;
+        waterIntake = widget.diet!.waterIntake;
 
-    if (widget.diet != null) {
-      titleController.text = widget.diet!.title;
-      notesController.text = widget.diet!.notes;
-      selectedDay = widget.diet!.day;
-      waterIntake = widget.diet!.waterIntake;
-
-      meals = widget.diet!.meals
-          .map(
-            (m) => MealModel(
-              mealType: m.mealType,
-              food: m.food,
-              quantity: m.quantity,
-              calories: m.calories,
-            ),
-          )
-          .toList();
+        meals = widget.diet!.meals
+            .map(
+              (m) => MealModel(
+                mealType: m.mealType,
+                food: m.food,
+                quantity: m.quantity,
+                calories: m.calories,
+              ),
+            )
+            .toList();
+      } else {
+        addMeal();
+      }
     } else {
-      addMeal();
+      loadClients();
+
+      if (widget.diet != null) {
+        titleController.text = widget.diet!.title;
+        notesController.text = widget.diet!.notes;
+        selectedDay = widget.diet!.day;
+        waterIntake = widget.diet!.waterIntake;
+
+        meals = widget.diet!.meals
+            .map(
+              (m) => MealModel(
+                mealType: m.mealType,
+                food: m.food,
+                quantity: m.quantity,
+                calories: m.calories,
+              ),
+            )
+            .toList();
+      } else {
+        addMeal();
+      }
     }
   }
 

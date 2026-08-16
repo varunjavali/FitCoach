@@ -13,6 +13,10 @@ import '../../services/auth_services.dart';
 import '../dashboard/dashboard_screen.dart';
 import 'change_password_screen.dart';
 
+// Tailwind's emerald-400 equivalent — Colors.emerald doesn't exist in Flutter's
+// Material Colors class, so we define it ourselves.
+const Color kEmerald400 = Color(0xFF34D399);
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -154,10 +158,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.setString("clientToken", response["token"]);
-    await prefs.setString("clientId", response["client"]["_id"]);
-    await prefs.setString("trainerId", response["client"]["trainer"]);
-    await prefs.setString("clientName", response["client"]["name"]);
-    await prefs.setString("clientEmail", response["client"]["email"]);
+    await prefs.setString("clientId", response["member"]["_id"]);
+    await prefs.setString("clientName", response["member"]["fullName"]);
+    await prefs.setString("clientEmail", response["member"]["email"]);
 
     if (!mounted) return;
 
@@ -168,60 +171,24 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
 
-    if (response["firstLogin"] == true) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
-      );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
-    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+    );
   }
 
   //---------------------------------------------------------
   // Biometric Login
   // local_auth has no web implementation, so every entry
-  // point is guarded behind kIsWeb to avoid
-  // MissingPluginException on Flutter Web.
-  //
-  // Biometric auth here acts as a "quick unlock" for a
-  // session that was already created via a normal password
-  // login (token saved in SharedPreferences). It does NOT
-  // call the login API again — it just gates access to the
-  // already-saved session behind the device fingerprint.
+  // is guarded with !kIsWeb checks.
   //---------------------------------------------------------
 
-  Future<void> biometricLogin() async {
-    if (kIsWeb) return;
-
-    if (!hasSavedCredentials) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Login with your password and keep \"Remember Me\" checked to enable fingerprint login",
-          ),
-        ),
-      );
-      return;
-    }
+  Future<void> loginWithBiometrics() async {
+    if (kIsWeb || !biometricAvailable || !hasSavedCredentials) return;
 
     try {
-      final canCheck = await auth.canCheckBiometrics;
-      final isSupported = await auth.isDeviceSupported();
-
-      if (!canCheck || !isSupported) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Biometric authentication is not available on this device")),
-        );
-        return;
-      }
-
       final authenticated = await auth.authenticate(
-        localizedReason: "Login to FitCoach",
+        localizedReason: "Please authenticate to sign in to your profile",
         options: const AuthenticationOptions(
           biometricOnly: true,
           stickyAuth: true,
@@ -230,74 +197,50 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!authenticated) return;
 
-      setState(() => loading = true);
+      final email = await secureStorage.read(key: _bioEmailKey);
+      final password = await secureStorage.read(key: _bioPasswordKey);
 
-      final savedEmail = await secureStorage.read(key: _bioEmailKey);
-      final savedPassword = await secureStorage.read(key: _bioPasswordKey);
-
-      if (savedEmail == null || savedPassword == null) {
-        // Credentials vanished between the check above and now
-        // (e.g. cleared on another screen) — bail out cleanly.
-        if (!mounted) return;
-        setState(() {
-          hasSavedCredentials = false;
-          loading = false;
-        });
+      if (email == null || password == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please login with your password.")),
+          const SnackBar(
+            content: Text("Biometric verification failed. Please sign in with password."),
+            backgroundColor: Colors.red,
+          ),
         );
         return;
       }
 
-      // Real re-authentication against the actual login API —
-      // fingerprint just unlocks these stored credentials, it
-      // never bypasses your server.
-      final response = await authService.login(savedEmail, savedPassword);
+      setState(() {
+        loading = true;
+      });
+
+      final response = await authService.login(email, password);
 
       if (!mounted) return;
       await _handleLoginResponse(response);
     } on PlatformException catch (e) {
+      debugPrint("Biometric login exception: $e");
       if (!mounted) return;
-
-      String message = "Fingerprint authentication failed";
-      switch (e.code) {
-        case 'NotAvailable':
-          message = "Biometric authentication is not available";
-          break;
-        case 'NotEnrolled':
-          message = "No fingerprint is set up on this device";
-          break;
-        case 'LockedOut':
-        case 'PermanentlyLockedOut':
-          message = "Too many attempts. Please use your password.";
-          break;
-        default:
-          message = "Fingerprint authentication failed";
-      }
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
+        SnackBar(
+          content: Text("Biometric authentication error: ${e.message}"),
+          backgroundColor: Colors.red,
+        ),
       );
     } catch (e) {
-      // Most likely the login API rejected the stored credentials
-      // (e.g. password was changed elsewhere). Clear the stale
-      // saved credentials so the user isn't stuck failing silently.
-      debugPrint(e.toString());
+      debugPrint("Biometric login unexpected error: $e");
       if (!mounted) return;
-
-      await secureStorage.delete(key: _bioEmailKey);
-      await secureStorage.delete(key: _bioPasswordKey);
-      setState(() => hasSavedCredentials = false);
-
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Fingerprint login failed. Please login with your password."),
+          content: Text("An error occurred during biometric sign in."),
           backgroundColor: Colors.red,
         ),
       );
     } finally {
       if (mounted) {
-        setState(() => loading = false);
+        setState(() {
+          loading = false;
+        });
       }
     }
   }
@@ -309,10 +252,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  //---------------------------------------------------------
-  // Build Method
-  //---------------------------------------------------------
-
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
@@ -320,413 +259,285 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Stack(
         children: [
-
-          //-------------------------------------------------
-          // Animated Background Gradient
-          //-------------------------------------------------
-
+          // Background Color / Gradient
           Container(
-            width: double.infinity,
-            height: double.infinity,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
+                colors: [
+                  Color(0xFF0F172A), // Dark Slate
+                  Color(0xFF1E293B), // Medium Slate
+                  Color(0xFF0F172A),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xff0F2027),
-                  Color(0xff203A43),
-                  Color(0xff2C5364),
-                ],
               ),
             ),
           ),
 
-          //-------------------------------------------------
-          // Floating Decorative Circles
-          //-------------------------------------------------
-
+          // Glowing accents
           Positioned(
             top: -100,
-            left: -70,
+            left: -100,
             child: Container(
-              width: 220,
-              height: 220,
+              width: 300,
+              height: 300,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(0.08),
+                gradient: RadialGradient(
+                  colors: [
+                    kEmerald400.withOpacity(0.3),
+                    Colors.transparent,
+                  ],
+                ),
               ),
-            ).animate().scale(duration: 1500.ms),
+            ),
           ),
-
           Positioned(
-            bottom: -120,
-            right: -80,
+            bottom: -50,
+            right: -50,
             child: Container(
-              width: 280,
-              height: 280,
+              width: 250,
+              height: 250,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(0.08),
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.teal.withOpacity(0.2),
+                    Colors.transparent,
+                  ],
+                ),
               ),
-            ).animate().fadeIn(),
+            ),
           ),
 
-          //-------------------------------------------------
-          // Center Login Card
-          //-------------------------------------------------
-
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: GlassmorphicContainer(
-                width: size.width > 500 ? 420 : double.infinity,
-                // Responsive height so short viewports never overflow.
-                height: size.height > 720 ? 650 : size.height * 0.9,
-                borderRadius: 30,
-                blur: 20,
-                alignment: Alignment.center,
-                border: 1.5,
-                linearGradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(.18),
-                    Colors.white.withOpacity(.08),
-                  ],
-                ),
-                borderGradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(.40),
-                    Colors.white.withOpacity(.15),
-                  ],
-                ),
-                // Own scroll view so content that's ever taller
-                // than the card scrolls instead of overflowing.
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(30),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-
-                      //-------------------------------------------------
-                      // Logo (icon-based — no external asset needed)
-                      //-------------------------------------------------
-
-                      Container(
-                        width: 90,
-                        height: 90,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(.10),
-                          border: Border.all(color: Colors.white24),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Gym Logo / Icon
+                    Icon(
+                      Icons.fitness_center_rounded,
+                      size: 64,
+                      color: kEmerald400,
+                    ).animate().scale(
+                          duration: 600.ms,
+                          curve: Curves.easeOutBack,
                         ),
-                        child: const Icon(
-                          Icons.fitness_center,
-                          size: 46,
-                          color: Colors.white,
-                        ),
-                      )
-                          .animate()
-                          .fadeIn(duration: 700.ms)
-                          .scale(
-                            begin: const Offset(.7, .7),
-                            end: const Offset(1, 1),
-                          ),
+                    const SizedBox(height: 16),
 
-                      const SizedBox(height: 20),
-
-                      //-------------------------------------------------
-                      // App Name
-                      //-------------------------------------------------
-
-                      Text(
-                        "FitCoach",
-                        style: GoogleFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ).animate().fadeIn(delay: 300.ms).slideY(begin: .5, end: 0),
-
-                      const SizedBox(height: 8),
-
-                      Text(
-                        "Client Login",
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                          color: Colors.white70,
-                          fontSize: 14,
-                        ),
+                    // App Title
+                    Text(
+                      "FITCOACH",
+                      style: GoogleFonts.poppins(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 2,
                       ),
+                    ).animate().fadeIn(delay: 200.ms),
+                    const SizedBox(height: 6),
+                    Text(
+                      "Client Portal",
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        color: Colors.white54,
+                      ),
+                    ).animate().fadeIn(delay: 300.ms),
+                    const SizedBox(height: 40),
 
-                      const SizedBox(height: 35),
-
-                      //-------------------------------------------------
-                      // Email TextField
-                      //-------------------------------------------------
-
-                      TextField(
-                        controller: emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          hintText: "Email",
-                          hintStyle: const TextStyle(color: Colors.white70),
-                          prefixIcon: const Icon(
-                            Icons.email_outlined,
-                            color: Colors.white,
-                          ),
-                          filled: true,
-                          fillColor: Colors.white.withOpacity(.10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Colors.white,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ).animate().fadeIn(delay: 500.ms).slideX(begin: -.2),
-
-                      const SizedBox(height: 20),
-
-                      //-------------------------------------------------
-                      // Password TextField
-                      //-------------------------------------------------
-
-                      TextField(
-                        controller: passwordController,
-                        obscureText: obscure,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          hintText: "Password",
-                          hintStyle: const TextStyle(color: Colors.white70),
-                          prefixIcon: const Icon(
-                            Icons.lock_outline,
-                            color: Colors.white,
-                          ),
-                          suffixIcon: IconButton(
-                            onPressed: () {
-                              setState(() {
-                                obscure = !obscure;
-                              });
-                            },
-                            icon: Icon(
-                              obscure ? Icons.visibility : Icons.visibility_off,
-                              color: Colors.white,
-                            ),
-                          ),
-                          filled: true,
-                          fillColor: Colors.white.withOpacity(.10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Colors.white,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ).animate().fadeIn(delay: 700.ms).slideX(begin: .2),
-
-                      const SizedBox(height: 18),
-
-                      //-------------------------------------------------
-                      // Remember Me & Forgot Password
-                      //-------------------------------------------------
-
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: rememberMe,
-                            activeColor: Colors.greenAccent.shade400,
-                            checkColor: Colors.black,
-                            onChanged: (value) {
-                              setState(() {
-                                rememberMe = value ?? false;
-                              });
-                            },
-                          ),
-                          const Text(
-                            "Remember Me",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () {
-                              // TODO: Forgot Password Screen
-                            },
-                            child: const Text(
-                              "Forgot Password?",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
+                    // Glassmorphic Container
+                    GlassmorphicContainer(
+                      width: double.infinity,
+                      height: 430, // Adjusted height to accommodate Remember Me & Fingerprint
+                      borderRadius: 24,
+                      blur: 20,
+                      alignment: Alignment.center,
+                      border: 1.5,
+                      linearGradient: LinearGradient(
+                        colors: [
+                          Colors.white.withOpacity(0.1),
+                          Colors.white.withOpacity(0.03),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderGradient: LinearGradient(
+                        colors: [
+                          kEmerald400.withOpacity(0.5),
+                          Colors.white.withOpacity(0.1),
                         ],
                       ),
-
-                      const SizedBox(height: 20),
-
-                      //-------------------------------------------------
-                      // Login Button
-                      //-------------------------------------------------
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 55,
-                        child: ElevatedButton(
-                          onPressed: loading ? null : login,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.greenAccent.shade400,
-                            elevation: 8,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          child: loading
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.black,
-                                    strokeWidth: 2.5,
-                                  ),
-                                )
-                              : Text(
-                                  "LOGIN",
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                        ),
-                      ).animate().fadeIn(delay: 900.ms).scale(),
-
-                      const SizedBox(height: 25),
-
-                      //-------------------------------------------------
-                      // OR Divider — only shown when fingerprint
-                      // login is actually offered below.
-                      //-------------------------------------------------
-
-                      if (!kIsWeb && !checkingBiometric && biometricAvailable) ...[
-                        Row(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Expanded(
-                              child: Divider(color: Colors.white38, thickness: 1),
+                            Text(
+                              "Welcome Back",
+                              style: GoogleFonts.poppins(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              child: Text(
-                                "OR",
-                                style: GoogleFonts.poppins(
-                                  color: Colors.white70,
-                                  fontWeight: FontWeight.w600,
+                            const SizedBox(height: 24),
+
+                            // Email Field
+                            TextField(
+                              controller: emailController,
+                              style: const TextStyle(color: Colors.white),
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(
+                                hintText: "Email Address",
+                                hintStyle: const TextStyle(color: Colors.white38),
+                                prefixIcon: const Icon(
+                                  Icons.email_outlined,
+                                  color: Colors.white54,
+                                ),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                  horizontal: 16,
                                 ),
                               ),
                             ),
-                            const Expanded(
-                              child: Divider(color: Colors.white38, thickness: 1),
+                            const SizedBox(height: 16),
+
+                            // Password Field
+                            TextField(
+                              controller: passwordController,
+                              obscureText: obscure,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                hintText: "Password",
+                                hintStyle: const TextStyle(color: Colors.white38),
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline,
+                                  color: Colors.white54,
+                                ),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    obscure
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: Colors.white54,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      obscure = !obscure;
+                                    });
+                                  },
+                                ),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                  horizontal: 16,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Remember Me Checkbox
+                            Theme(
+                              data: ThemeData(
+                                unselectedWidgetColor: Colors.white30,
+                              ),
+                              child: CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  "Remember Me (Fingerprint Login)",
+                                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                                ),
+                                value: rememberMe,
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      rememberMe = value;
+                                    });
+                                  }
+                                },
+                                activeColor: kEmerald400,
+                                checkColor: Colors.black,
+                                controlAffinity: ListTileControlAffinity.leading,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Sign In Buttons (Password / Biometrics side-by-side or stacked)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: loading ? null : login,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: kEmerald400,
+                                      foregroundColor: Colors.black,
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      elevation: 0,
+                                    ),
+                                    child: loading
+                                        ? const SizedBox(
+                                            width: 24,
+                                            height: 24,
+                                            child: CircularProgressIndicator(
+                                              color: Colors.black,
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Text(
+                                            "SIGN IN",
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                              letterSpacing: 1,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                if (!checkingBiometric && biometricAvailable && hasSavedCredentials) ...[
+                                  const SizedBox(width: 12),
+                                  Container(
+                                    height: 52,
+                                    width: 52,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.05),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: IconButton(
+                                      onPressed: loading ? null : loginWithBiometrics,
+                                      icon: Icon(
+                                        Icons.fingerprint_rounded,
+                                        size: 28,
+                                        color: kEmerald400,
+                                      ),
+                                    ),
+                                  ),
+                                ]
+                              ],
                             ),
                           ],
                         ),
-
-                        const SizedBox(height: 25),
-
-                        //-------------------------------------------------
-                        // Fingerprint Login
-                        // Shown only once biometric hardware is confirmed
-                        // available. If there's no saved session yet the
-                        // button is still shown but visually muted, and
-                        // tapping it explains that a password login is
-                        // needed first.
-                        //-------------------------------------------------
-
-                        InkWell(
-                          borderRadius: BorderRadius.circular(50),
-                          onTap: biometricLogin,
-                          child: Container(
-                            width: 70,
-                            height: 70,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withOpacity(hasSavedCredentials ? .12 : .06),
-                              border: Border.all(
-                                color: hasSavedCredentials ? Colors.white24 : Colors.white10,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.fingerprint,
-                              color: hasSavedCredentials ? Colors.white : Colors.white38,
-                              size: 40,
-                            ),
-                          ),
-                        ).animate().fadeIn(delay: 1200.ms).scale(),
-
-                        const SizedBox(height: 18),
-
-                        Text(
-                          hasSavedCredentials
-                              ? "Use Fingerprint"
-                              : "Login with Remember Me to enable fingerprint",
-                          style: GoogleFonts.poppins(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-
-                        const SizedBox(height: 30),
-                      ],
-
-                      //-------------------------------------------------
-                      // Footer
-                      //-------------------------------------------------
-
-                      Text(
-                        "FitCoach",
-                        style: GoogleFonts.poppins(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
                       ),
-
-                      const SizedBox(height: 6),
-
-                      Text(
-                        "Version 1.0.0",
-                        style: GoogleFonts.poppins(
-                          color: Colors.white54,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0),
+                  ],
                 ),
               ),
             ),

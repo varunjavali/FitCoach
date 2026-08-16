@@ -16,7 +16,6 @@ const paymentSchema = new mongoose.Schema(
     branch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Branch",
-      required: true,
       index: true,
     },
 
@@ -27,14 +26,12 @@ const paymentSchema = new mongoose.Schema(
     member: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Member",
-      required: true,
       index: true,
     },
 
     membership: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Membership",
-      required: true,
       index: true,
     },
 
@@ -198,7 +195,7 @@ const paymentSchema = new mongoose.Schema(
 // Calculate Total Paid
 // =====================================================
 
-paymentSchema.pre("save", function (next) {
+paymentSchema.pre("save", async function () {
   this.totalPaid =
     this.amount +
     this.tax -
@@ -207,8 +204,6 @@ paymentSchema.pre("save", function (next) {
   if (this.totalPaid < 0) {
     this.totalPaid = 0;
   }
-
-  next();
 });
 
 // =====================================================

@@ -42,6 +42,12 @@ class _MembershipScreenState extends State<MembershipScreen> {
         loading = false;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
       });
@@ -253,4 +259,5 @@ class _MembershipScreenState extends State<MembershipScreen> {
                 ),
     );
   }
+
 }

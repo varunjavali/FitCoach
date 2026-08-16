@@ -27,6 +27,14 @@ const roleSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Tenant ownership. Platform/system roles (seeded by the ERP owner) have no gym.
+    // Custom roles created by a Gym Admin are scoped to that gym only.
+    gym: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Gym",
+      default: null,
+    },
+
     displayOrder: {
       type: Number,
       default: 0,

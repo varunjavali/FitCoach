@@ -3,6 +3,8 @@
 # ==================
 backend/node_modules/
 backend/.env
+.env
+.env.*
 backend/uploads/
 
 # ==================
@@ -18,12 +20,15 @@ backend/uploads/
 **/.DS_Store
 
 # ==================
-# Editors
+# Editors & Archives
 # ==================
 .vscode/
 .idea/
+*.zip
 
 # ==================
-# Logs
+# Logs & Misc
 # ==================
 *.log
+node_modules
+

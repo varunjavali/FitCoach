@@ -2,7 +2,8 @@ const express = require("express");
 
 const router = express.Router();
 
-const authMiddleware = require("../middleware/superAdminAuthMiddleware");
+const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createUser,
@@ -10,40 +11,111 @@ const {
   getUser,
   getUsersByGym,
   getUsersByBranch,
+  getTrainers,
   updateUser,
   updateUserStatus,
   resetPassword,
   deleteUser,
 } = require("../controllers/userController");
 
-// Protect all routes
-router.use(authMiddleware);
+// =====================================================
+// Create User (Employee)
+// =====================================================
+router.post(
+  "/",
+  authMiddleware,
+  authorizePermission("USER_CREATE"),
+  createUser
+);
 
-// Create User
-router.post("/", createUser);
+// =====================================================
+// Get All Users (Employees)
+// =====================================================
+router.get(
+  "/",
+  authMiddleware,
+  authorizePermission("USER_VIEW"),
+  getUsers
+);
 
-// Get All Users
-router.get("/", getUsers);
-
+// =====================================================
 // Get Users By Gym
-router.get("/gym/:gymId", getUsersByGym);
+// =====================================================
+router.get(
+  "/gym/:gymId",
+  authMiddleware,
+  authorizePermission("USER_VIEW"),
+  getUsersByGym
+);
 
+// =====================================================
 // Get Users By Branch
-router.get("/branch/:branchId", getUsersByBranch);
+// =====================================================
+router.get(
+  "/branch/:branchId",
+  authMiddleware,
+  authorizePermission("USER_VIEW"),
+  getUsersByBranch
+);
 
+// =====================================================
+// Get Trainers (users with Trainer role)
+// =====================================================
+router.get(
+  "/trainers",
+  authMiddleware,
+  authorizePermission("USER_VIEW"),
+  getTrainers
+);
+
+// =====================================================
 // Get Single User
-router.get("/:id", getUser);
+// =====================================================
+router.get(
+  "/:id",
+  authMiddleware,
+  authorizePermission("USER_VIEW"),
+  getUser
+);
 
+// =====================================================
 // Update User
-router.put("/:id", updateUser);
+// =====================================================
+router.put(
+  "/:id",
+  authMiddleware,
+  authorizePermission("USER_UPDATE"),
+  updateUser
+);
 
-// Update Status
-router.patch("/:id/status", updateUserStatus);
+// =====================================================
+// Update User Status
+// =====================================================
+router.patch(
+  "/:id/status",
+  authMiddleware,
+  authorizePermission("USER_UPDATE"),
+  updateUserStatus
+);
 
+// =====================================================
 // Reset Password
-router.patch("/:id/reset-password", resetPassword);
+// =====================================================
+router.patch(
+  "/:id/reset-password",
+  authMiddleware,
+  authorizePermission("USER_UPDATE"),
+  resetPassword
+);
 
+// =====================================================
 // Delete User
-router.delete("/:id", deleteUser);
+// =====================================================
+router.delete(
+  "/:id",
+  authMiddleware,
+  authorizePermission("USER_DELETE"),
+  deleteUser
+);
 
 module.exports = router;

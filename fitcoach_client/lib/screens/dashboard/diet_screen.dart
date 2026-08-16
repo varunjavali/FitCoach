@@ -62,9 +62,15 @@ class _DietScreenState extends State<DietScreen> {
         error = null;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
-        error = e.toString();
+        error = "Something went wrong. Please try again.";
       });
     }
   }
@@ -80,6 +86,7 @@ class _DietScreenState extends State<DietScreen> {
       case "snack":
       case "snacks":
         return Icons.cookie;
+
       default:
         return Icons.restaurant;
     }

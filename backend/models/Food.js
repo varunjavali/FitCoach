@@ -16,7 +16,7 @@ const foodSchema = new mongoose.Schema(
     branch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Branch",
-      required: true,
+      required: false,
       index: true,
     },
 
@@ -39,27 +39,13 @@ const foodSchema = new mongoose.Schema(
 
     category: {
       type: String,
-      required: true,
-      enum: [
-        "Vegetables",
-        "Fruits",
-        "Grains",
-        "Dairy",
-        "Meat",
-        "Seafood",
-        "Eggs",
-        "Nuts",
-        "Seeds",
-        "Beverages",
-        "Snacks",
-        "Supplements",
-        "Others",
-      ],
+      required: false,
+      default: "Others",
     },
 
     servingSize: {
       type: Number,
-      required: true,
+      required: false,
       default: 100,
       min: 1,
     },

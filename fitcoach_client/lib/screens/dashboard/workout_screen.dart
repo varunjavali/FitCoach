@@ -62,13 +62,19 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         loading = false;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text("Something went wrong. Please try again."),
         ),
       );
     }
@@ -399,4 +405,5 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
     );
   }
+
 }

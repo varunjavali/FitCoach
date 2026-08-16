@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const memberAuthMiddleware = require("../middleware/memberAuthMiddleware");
 
 const {
 
@@ -24,14 +25,36 @@ const {
 
   updateProfile,
 
+  clientLogin,
+
+  clientChangePassword,
+
+  getMemberProfile,
+
+  updateMemberProfile,
+
+  getMemberDashboard,
+
 } = require("../controllers/authController");
+
+const validate = require("../middleware/validateMiddleware");
+const {
+  loginSchema,
+  registerUserSchema,
+  changePasswordSchema,
+  clientLoginSchema,
+  clientChangePasswordSchema
+} = require("../validations/authValidation");
 
 // ======================================================
 // Public Routes
 // ======================================================
 
-// Login
-router.post("/login", login);
+// Staff/Trainer Login
+router.post("/login", validate(loginSchema), login);
+
+// Member/Client Login
+router.post("/client-login", validate(clientLoginSchema), clientLogin);
 
 // Refresh Token
 router.post("/refresh-token", refreshToken);
@@ -43,13 +66,14 @@ router.post("/forgot-password", forgotPassword);
 router.post("/reset-password", resetPassword);
 
 // ======================================================
-// Protected Routes
+// Protected Routes (Staff)
 // ======================================================
 
 // Register User
 router.post(
   "/register",
   authMiddleware,
+  validate(registerUserSchema),
   registerUser
 );
 
@@ -64,8 +88,10 @@ router.post(
 router.put(
   "/change-password",
   authMiddleware,
+  validate(changePasswordSchema),
   changePassword
 );
+
 
 // Get Profile
 router.get(
@@ -79,6 +105,39 @@ router.put(
   "/profile",
   authMiddleware,
   updateProfile
+);
+
+// ======================================================
+// Protected Routes (Members)
+// ======================================================
+
+// Member Change Password
+router.put(
+  "/client-change-password",
+  memberAuthMiddleware,
+  validate(clientChangePasswordSchema),
+  clientChangePassword
+);
+
+// Get Member Profile
+router.get(
+  "/client-profile",
+  memberAuthMiddleware,
+  getMemberProfile
+);
+
+// Update Member Profile
+router.put(
+  "/client-profile",
+  memberAuthMiddleware,
+  updateMemberProfile
+);
+
+// Get Member Dashboard
+router.get(
+  "/member-dashboard",
+  memberAuthMiddleware,
+  getMemberDashboard
 );
 
 module.exports = router;

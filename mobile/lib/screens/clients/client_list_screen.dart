@@ -1,5 +1,3 @@
-import 'package:fit_coach/screens/clients/add_client_screen.dart';
-import 'package:fit_coach/screens/clients/client_details_screen.dart' show ClientDetailsScreen;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,69 +66,15 @@ class _ClientListScreenState extends State<ClientListScreen> {
     });
   }
 
-  Future<void> deleteClient(String id) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-
-      final token = prefs.getString("token");
-
-      if (token == null) return;
-
-      await clientService.deleteClient(token, id);
-
-      loadClients();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Client deleted"),
-        ),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-        ),
-      );
-    }
-  }
-
-  void confirmDelete(ClientModel client) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text("Delete Client"),
-        content: Text(
-          "Delete ${client.name}?",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              deleteClient(client.id);
-            },
-            child: const Text("Delete"),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget clientCard(ClientModel client) {
   return Card(
     margin: const EdgeInsets.only(bottom: 15),
     child: ListTile(
       onTap: () async {
-        await Navigator.push(
+        await Navigator.pushNamed(
           context,
-          MaterialPageRoute(
-            builder: (_) => ClientDetailsScreen(
-              client: client,
-            ),
-          ),
+          "/client/details",
+          arguments: client,
         );
 
         loadClients();
@@ -151,25 +95,12 @@ class _ClientListScreenState extends State<ClientListScreen> {
           Text("🎯 ${client.goal}"),
           if (client.age != null)
             Text("Age : ${client.age}"),
+          if (client.trainerName != null)
+            Text("👨‍🏫 Trainer: ${client.trainerName}",
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
         ],
       ),
-      trailing: PopupMenuButton<String>(
-        onSelected: (value) {
-          if (value == "delete") {
-            confirmDelete(client);
-          }
-        },
-        itemBuilder: (context) => [
-          const PopupMenuItem(
-            value: "edit",
-            child: Text("Edit"),
-          ),
-          const PopupMenuItem(
-            value: "delete",
-            child: Text("Delete"),
-          ),
-        ],
-      ),
+      trailing: const Icon(Icons.chevron_right),
     ),
   );
 }
@@ -178,23 +109,8 @@ class _ClientListScreenState extends State<ClientListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Clients"),
+        title: const Text("My Clients"),
       ),
-      floatingActionButton: FloatingActionButton(
-  child: const Icon(Icons.add),
-  onPressed: () async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const AddClientScreen(),
-      ),
-    );
-
-    if (result == true) {
-      loadClients();
-    }
-  },
-),
       body: loading
           ? const Center(
               child: CircularProgressIndicator(),
@@ -222,7 +138,7 @@ class _ClientListScreenState extends State<ClientListScreen> {
                     child: filteredClients.isEmpty
                         ? const Center(
                             child: Text(
-                              "No Clients Found",
+                              "No Clients Assigned",
                               style: TextStyle(
                                 fontSize: 18,
                               ),

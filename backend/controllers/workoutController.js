@@ -52,9 +52,12 @@ exports.createWorkout = async (req, res) => {
     // Gym Isolation
     // =====================================================
 
+    // Tenant isolation: gym staff may only create workouts inside their own gym.
+    const authGymId = req.user?.gym?._id || req.user?.gym;
     if (
-      req.user.role.name === "GymAdmin" &&
-      req.user.gym._id.toString() !== gym
+      authGymId &&
+      gym &&
+      authGymId.toString() !== gym.toString()
     ) {
       return res.status(403).json({
         success: false,
@@ -226,8 +229,11 @@ exports.getWorkouts = async (req, res) => {
     // Gym Isolation
     // =====================================================
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: every gym staff member is scoped to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -237,8 +243,6 @@ exports.getWorkouts = async (req, res) => {
     // =====================================================
     // Filters
     // =====================================================
-
-    if (req.query.gym) filter.gym = req.query.gym;
 
     if (req.query.branch) filter.branch = req.query.branch;
 
@@ -309,8 +313,11 @@ exports.getWorkout = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -365,8 +372,11 @@ exports.getWorkoutsByMember = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -444,18 +454,17 @@ exports.searchWorkouts = async (req, res) => {
       ],
     };
 
-    // Gym Isolation
+    // Gym Isolation — always tenant-scoped, never client-supplied (§7).
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
       filter.assignedTrainer = req.user._id;
     }
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
@@ -499,8 +508,11 @@ exports.updateWorkout = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -657,8 +669,11 @@ exports.completeWorkout = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -719,8 +734,11 @@ exports.cancelWorkout = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -780,8 +798,11 @@ exports.deleteWorkout = async (req, res) => {
       isDeleted: false,
     };
 
-    if (req.user.role.name === "GymAdmin") {
-      query.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      query.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
@@ -835,16 +856,16 @@ exports.getWorkoutStatistics = async (req, res) => {
     // RBAC
     // =====================================================
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
       filter.assignedTrainer = req.user._id;
     }
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
@@ -908,10 +929,10 @@ exports.getWorkoutStatistics = async (req, res) => {
         averageExercises:
           total > 0
             ? Number(
-                (
-                  totalExercises / total
-                ).toFixed(2)
-              )
+              (
+                totalExercises / total
+              ).toFixed(2)
+            )
             : 0,
 
       },
@@ -963,16 +984,16 @@ exports.getTodayWorkouts = async (req, res) => {
     // RBAC
     // =====================================================
 
-    if (req.user.role.name === "GymAdmin") {
-      filter.gym = req.user.gym._id;
+    // Tenant isolation: always scope to the authenticated gym, never client-supplied (§7).
+    const authGymId = req.user?.gym?._id || req.user?.gym;
+
+    if (authGymId) {
+      filter.gym = authGymId;
     }
 
     if (req.user.role.name === "Trainer") {
       filter.assignedTrainer = req.user._id;
     }
-
-    if (req.query.gym)
-      filter.gym = req.query.gym;
 
     if (req.query.branch)
       filter.branch = req.query.branch;
