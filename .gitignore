@@ -1,29 +1,45 @@
-# ==================
-# Backend (Node.js)
-# ==================
-backend/node_modules/
-backend/.env
-backend/uploads/
+# Environment variables (NEVER COMMIT)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
 
-# ==================
-# Flutter (both apps)
-# ==================
-**/build/
-**/.dart_tool/
-**/.packages
-**/.flutter-plugins
-**/.flutter-plugins-dependencies
-**/android/.gradle/
-**/ios/Pods/
-**/.DS_Store
+# Generated credentials
+.credentials*
+.secrets*
 
-# ==================
-# Editors
-# ==================
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# IDE
 .vscode/
 .idea/
+*.swp
+*.swo
+*.iml
 
-# ==================
+# OS
+.DS_Store
+Thumbs.db
+
 # Logs
-# ==================
 *.log
+logs/
+
+# Uploads
+uploads/
+
+# Build
+dist/
+build/
+
+# Tests
+.nyc_output/
+coverage/
+
+# Temporary
+tmp/
+temp/
