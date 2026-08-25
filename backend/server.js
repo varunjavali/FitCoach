@@ -24,6 +24,18 @@ const membershipRoutes = require("./routes/membershipRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const clientMembershipRoutes = require("./routes/clientMembershipRoutes");
 const clientPaymentRoutes = require("./routes/clientPaymentRoutes");
+const clientWorkoutRoutes = require("./routes/clientWorkoutRoutes");
+const clientDietRoutes = require("./routes/clientDietRoutes");
+const clientProgressRoutes = require("./routes/clientProgressRoutes");
+
+// Gym Admin Routes
+const gymAuthRoutes = require("./routes/gymAuthRoutes");
+const gymTrainerRoutes = require("./routes/gymTrainerRoutes");
+const gymClientRoutes = require("./routes/gymClientRoutes");
+const gymDashboardRoutes = require("./routes/gymDashboardRoutes");
+
+// Super Admin Routes
+const superAdminRoutes = require("./routes/superAdminRoutes");
 
 // Socket
 const initializeSocket = require("./socket/socket");
@@ -59,8 +71,29 @@ connectDB();
 // ==================================
 // Middleware
 // ==================================
-app.use(cors());
-app.use(express.json());
+// Configure CORS for production
+const corsOptions = {
+  origin: process.env.CORS_ORIGIN || "*",
+  credentials: true,
+  optionsSuccessStatus: 200,
+};
+app.use(cors(corsOptions));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ limit: "10mb", extended: true }));
+
+// Global error handling middleware
+app.use((err, req, res, next) => {
+  console.error("[ERROR]", err.stack);
+
+  // Never expose error details in production
+  const isDevelopment = process.env.NODE_ENV === "development";
+  const errorMessage = isDevelopment ? err.message : "Internal Server Error";
+
+  res.status(err.status || 500).json({
+    message: errorMessage,
+    ...(isDevelopment && { stack: err.stack }),
+  });
+});
 
 // ==================================
 // Static files (chat media uploads)
@@ -94,11 +127,30 @@ app.use("/api/progress", progressRoutes);
 // ==================================
 app.use("/api/client-auth", clientAuthRoutes);
 app.use("/api/client-dashboard", clientDashboardRoutes);
+app.use("/api/client-workouts", clientWorkoutRoutes);
+app.use("/api/client-diets", clientDietRoutes);
+app.use("/api/client-progress", clientProgressRoutes);
 
 // ==================================
 // Chat APIs
 // ==================================
 app.use("/api/chat", chatRoutes);
+
+const gymBannerRoutes = require("./routes/gymBannerRoutes");
+
+// ==================================
+// Gym Admin APIs
+// ==================================
+app.use("/api/gym/auth", gymAuthRoutes);
+app.use("/api/gym/trainers", gymTrainerRoutes);
+app.use("/api/gym/clients", gymClientRoutes);
+app.use("/api/gym/dashboard", gymDashboardRoutes);
+app.use("/api/gym/banners", gymBannerRoutes);
+
+// ==================================
+// Super Admin APIs
+// ==================================
+app.use("/api/super-admin", superAdminRoutes);
 
 // ==================================
 // Home
