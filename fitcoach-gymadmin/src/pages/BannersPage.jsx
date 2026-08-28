@@ -6,7 +6,7 @@ import ErrorState from '../components/common/ErrorState'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import { useToast } from '../components/common/Toast'
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const BASE_URL = import.meta.env.VITE_API_URL || 'https://fitcoach-backend-e9bp.onrender.com'
 
 const s = {
   page: { padding: '24px', maxWidth: '1400px', margin: '0 auto' },
