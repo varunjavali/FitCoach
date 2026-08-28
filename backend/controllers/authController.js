@@ -233,17 +233,7 @@ exports.login = async (req, res) => {
 
     const trainer = await Trainer.findOne({ email }).populate("gym");
 
-    const user = await User.findOne({
-      email,
-      isDeleted: false,
-    })
-      .populate("role")
-      .populate("gym")
-      .populate("branch");
-    console.log("Login Email:", email);
-    console.log("User Found:", user);
-
-    if (!user) {
+    if (!trainer) {
       return res.status(400).json({
         success: false,
         message: "Invalid email or password.",
@@ -263,40 +253,7 @@ exports.login = async (req, res) => {
     }
 
     const match = await bcrypt.compare(password, trainer.password);
-
-    if (user.status !== "Active") {
-      return res.status(403).json({
-        success: false,
-        message: `Account is ${user.status}.`,
-      });
-    }
-
-    // Account Locked
-
-    if (user.lockUntil && user.lockUntil > Date.now()) {
-      return res.status(423).json({
-        success: false,
-        message:
-          "Account is temporarily locked. Please try again later.",
-      });
-    }
-
-    // Password Check
-
-    const match = await user.comparePassword(password);
-    console.log("Stored Password:", user.password);
-    console.log("Password Match:", match);
     if (!match) {
-      user.failedLoginAttempts += 1;
-
-      if (user.failedLoginAttempts >= 5) {
-        user.lockUntil = new Date(
-          Date.now() + 30 * 60 * 1000
-        );
-      }
-
-      await user.save();
-
       return res.status(400).json({
         success: false,
         message: "Invalid email or password.",

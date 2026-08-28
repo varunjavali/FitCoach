@@ -3,7 +3,6 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-const authMiddleware = require("../middleware/authMiddleware");
 const memberAuthMiddleware = require("../middleware/memberAuthMiddleware");
 
 const {

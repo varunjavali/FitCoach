@@ -23,6 +23,8 @@ const clientAuthRoutes = require("./routes/clientAuthRoutes");
 const chatRoutes = require("./routes/chatRoutes");
 const membershipRoutes = require("./routes/membershipRoutes");
 const membershipPlanRoutes = require("./routes/membershipPlanRoutes");
+const branchRoutes = require("./routes/branchRoutes");
+const branchRequestRoutes = require("./routes/branchRequestRoutes");
 
 const clientMembershipRoutes = require("./routes/clientMembershipRoutes");
 const clientPaymentRoutes = require("./routes/clientPaymentRoutes");
@@ -54,7 +56,7 @@ const AppError = require("./utils/appError");
 
 const app = express();
 const server = http.createServer(app);
-const superAdminRoutes = require("./routes/superAdminRoutes");
+
 const foodRoutes = require("./routes/foodRoutes");
 const supplierRoutes = require("./routes/supplierRoutes");
 const inventoryRoutes = require("./routes/inventoryRoutes");

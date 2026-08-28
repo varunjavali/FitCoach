@@ -42,13 +42,9 @@ const progressSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
-    height: {
-      type: Number,
-      required: true,
-    },
     bmi: {
       type: Number,
-      required: true,
+      default: 0,
     },
     bodyFat: {
       type: Number,
@@ -108,24 +104,6 @@ const progressSchema = new mongoose.Schema(
     },
   }
 );
-
-// =====================================================
-// Virtual BMI
-// BMI = weight / (height in meters)^2
-// Height is stored in centimeters
-// =====================================================
-
-progressSchema.virtual("bmi").get(function () {
-  if (!this.height || !this.weight) {
-    return 0;
-  }
-
-  const heightInMeters = this.height / 100;
-
-  return Number(
-    (this.weight / (heightInMeters * heightInMeters)).toFixed(2)
-  );
-});
 
 // =====================================================
 // Virtual Total Measurements

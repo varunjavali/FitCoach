@@ -1,16 +1,12 @@
 const jwt = require("jsonwebtoken");
-
-const User = require("../models/User");
-const Role = require("../models/Role");
-const RolePermission = require("../models/RolePermission");
+const Trainer = require("../models/Trainer");
 
 // =====================================================
-// Authentication Middleware
+// Trainer Authentication Middleware
 // =====================================================
 
 const authMiddleware = async (req, res, next) => {
   try {
-
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -23,12 +19,8 @@ const authMiddleware = async (req, res, next) => {
     const token = authHeader.split(" ")[1];
 
     let decoded;
-
     try {
-      decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET
-      );
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
     } catch (err) {
       return res.status(401).json({
         success: false,
@@ -36,21 +28,7 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    const user = await User.findOne({
-      _id: decoded.id,
-      isDeleted: false,
-    })
-      .populate("role")
-      .populate("gym")
-      .populate("branch");
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    console.log("Decoded JWT:", decoded);
-
     const trainer = await Trainer.findById(decoded.id).select("-password").populate("gym");
-
-    console.log("Trainer Found:", trainer);
 
     if (!trainer) {
       return res.status(401).json({
@@ -76,12 +54,9 @@ const authMiddleware = async (req, res, next) => {
     next();
   } catch (err) {
     console.error(err);
-
-    // Don't expose stack traces in production
     res.status(401).json({
       message: "Invalid or expired token.",
     });
-
   }
 };
 

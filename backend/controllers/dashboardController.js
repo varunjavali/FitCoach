@@ -11,8 +11,7 @@ const Progress = require("../models/Progress");
 // GET /api/dashboard
 // =====================================================
 
-exports.getDashboard = async (req, res) => {
-
+exports.getDashboardSummary = async (req, res) => {
   try {
     const trainerId = req.trainer._id;
     const gymId = req.gym._id;
@@ -372,6 +371,8 @@ exports.getDashboard = async (req, res) => {
 
   }
 };
+
+exports.getDashboard = exports.getDashboardSummary;
 // =====================================================
 // Revenue Chart
 // GET /api/dashboard/revenue
