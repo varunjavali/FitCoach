@@ -137,6 +137,8 @@ app.use("/api/client-progress", clientProgressRoutes);
 app.use("/api/chat", chatRoutes);
 
 const gymBannerRoutes = require("./routes/gymBannerRoutes");
+const gymPaymentRoutes = require("./routes/gymPaymentRoutes");
+const gymStaffRoutes = require("./routes/gymStaffRoutes");
 
 // ==================================
 // Gym Admin APIs
@@ -146,6 +148,8 @@ app.use("/api/gym/trainers", gymTrainerRoutes);
 app.use("/api/gym/clients", gymClientRoutes);
 app.use("/api/gym/dashboard", gymDashboardRoutes);
 app.use("/api/gym/banners", gymBannerRoutes);
+app.use("/api/gym/payments", gymPaymentRoutes);
+app.use("/api/gym/staff", gymStaffRoutes);
 
 // ==================================
 // Super Admin APIs

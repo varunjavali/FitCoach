@@ -21,6 +21,11 @@ const mealSchema = new mongoose.Schema({
 
 const dietSchema = new mongoose.Schema(
   {
+    gym: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Gym",
+      required: true,
+    },
     trainer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Trainer",

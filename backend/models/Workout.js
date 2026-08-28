@@ -25,6 +25,11 @@ const exerciseSchema = new mongoose.Schema({
 
 const workoutSchema = new mongoose.Schema(
   {
+    gym: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Gym",
+      required: true,
+    },
     trainer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Trainer",

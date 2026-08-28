@@ -1,7 +1,6 @@
 const Trainer = require("../models/Trainer");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const Client = require("../models/Client");
 
 // Register
 exports.register = async (req, res) => {
@@ -41,11 +40,23 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const trainer = await Trainer.findOne({ email });
+    const trainer = await Trainer.findOne({ email }).populate("gym");
 
     if (!trainer) {
       return res.status(400).json({
         message: "Invalid Email",
+      });
+    }
+
+    if (!trainer.isActive || trainer.status !== "Active") {
+      return res.status(403).json({
+        message: "Account is inactive or suspended. Please contact gym admin.",
+      });
+    }
+
+    if (!trainer.gym || !trainer.gym.isActive) {
+      return res.status(403).json({
+        message: "Gym is not active. Please contact support.",
       });
     }
 
@@ -57,9 +68,14 @@ exports.login = async (req, res) => {
       });
     }
 
+    trainer.lastLogin = new Date();
+    await trainer.save();
+
     const token = jwt.sign(
       {
         id: trainer._id,
+        gymId: trainer.gym._id,
+        role: "trainer",
       },
       process.env.JWT_SECRET,
       {
@@ -67,111 +83,15 @@ exports.login = async (req, res) => {
       }
     );
 
-    res.json({
-      message: "Login Successful",
-      token,
-      trainer,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
-// Client Login
-exports.clientLogin = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const client = await Client.findOne({
-      email,
-      isActive: true,
-    });
-
-    if (!client) {
-      return res.status(400).json({
-        message: "Invalid Email",
-      });
-    }
-
-    const match = await bcrypt.compare(
-      password,
-      client.password,
-    );
-
-    if (!match) {
-      return res.status(400).json({
-        message: "Invalid Password",
-      });
-    }
-
-    client.lastLogin = new Date();
-
-    if (client.isFirstLogin) {
-      client.isFirstLogin = false;
-    }
-
-    await client.save();
-
-    const token = jwt.sign(
-      {
-        id: client._id,
-        role: "client",
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "7d",
-      },
-    );
+    const trainerResponse = trainer.toObject();
+    delete trainerResponse.password;
 
     res.json({
       message: "Login Successful",
       token,
-      firstLogin: client.isFirstLogin,
-      client,
+      trainer: trainerResponse,
+      gym: trainer.gym,
     });
-
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
-exports.clientChangePassword = async (req, res) => {
-  try {
-    const {
-      currentPassword,
-      newPassword,
-    } = req.body;
-
-    const client = await Client.findById(
-      req.client._id
-    );
-
-    const match = await bcrypt.compare(
-      currentPassword,
-      client.password
-    );
-
-    if (!match) {
-      return res.status(400).json({
-        message: "Current password is incorrect",
-      });
-    }
-
-    client.password = await bcrypt.hash(
-      newPassword,
-      10
-    );
-
-    client.isFirstLogin = false;
-
-    await client.save();
-
-    res.json({
-      message: "Password changed successfully",
-    });
-
   } catch (err) {
     res.status(500).json({
       message: err.message,

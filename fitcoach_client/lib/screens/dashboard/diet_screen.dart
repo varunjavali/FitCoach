@@ -56,12 +56,30 @@ class _DietScreenState extends State<DietScreen> {
 
       final data = await dietService.getMyDiets(token);
 
+      // Handle new response format: {diets: [], todayDiet: {}}
+      List<dynamic> dietList = [];
+      if (data is Map && data.containsKey('diets')) {
+        final dietsData = data['diets'];
+        if (dietsData is List) {
+          dietList = dietsData;
+        }
+      } else if (data is List<dynamic>) {
+        // Fallback for old format
+        dietList = data as List<dynamic>;
+      }
+
       setState(() {
-        diets = data;
+        diets = dietList.map((e) => DietModel.fromJson(e)).toList();
         loading = false;
         error = null;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
         error = e.toString();

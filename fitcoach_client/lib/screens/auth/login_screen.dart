@@ -129,9 +129,10 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
 
+      final errMsg = e.toString().replaceAll("Exception: ", "");
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Invalid email or password"),
+        SnackBar(
+          content: Text(errMsg.isNotEmpty ? errMsg : "Invalid email or password"),
           backgroundColor: Colors.red,
         ),
       );
@@ -153,11 +154,23 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _handleLoginResponse(Map<String, dynamic> response) async {
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setString("clientToken", response["token"]);
-    await prefs.setString("clientId", response["client"]["_id"]);
-    await prefs.setString("trainerId", response["client"]["trainer"]);
-    await prefs.setString("clientName", response["client"]["name"]);
-    await prefs.setString("clientEmail", response["client"]["email"]);
+    final clientData = response["client"] is Map ? response["client"] as Map<String, dynamic> : {};
+    final clientId = (clientData["_id"] ?? clientData["id"] ?? "").toString();
+    
+    String trainerId = "";
+    if (clientData["trainer"] != null) {
+      if (clientData["trainer"] is Map) {
+        trainerId = (clientData["trainer"]["_id"] ?? clientData["trainer"]["id"] ?? "").toString();
+      } else {
+        trainerId = clientData["trainer"].toString();
+      }
+    }
+
+    await prefs.setString("clientToken", response["token"]?.toString() ?? "");
+    await prefs.setString("clientId", clientId);
+    await prefs.setString("trainerId", trainerId);
+    await prefs.setString("clientName", clientData["name"]?.toString() ?? "");
+    await prefs.setString("clientEmail", clientData["email"]?.toString() ?? "");
 
     if (!mounted) return;
 

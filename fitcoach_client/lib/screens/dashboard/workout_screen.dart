@@ -7,6 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/workout_model.dart';
 import '../../services/workout_service.dart';
 
+import '../../widgets/loading_skeleton.dart';
+import '../../widgets/empty_state_widget.dart';
+import '../../widgets/error_state_widget.dart';
+
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({super.key});
 
@@ -18,8 +22,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   final WorkoutService workoutService = WorkoutService();
 
   List<WorkoutModel> workouts = [];
-
   bool loading = true;
+  String? fetchError;
 
   //---------------------------------------------------------
   // Theme constants — shared across the app
@@ -44,33 +48,42 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> loadWorkouts() async {
+    setState(() {
+      loading = true;
+      fetchError = null;
+    });
+
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final token = prefs.getString("clientToken");
 
       if (token == null) {
         throw Exception("Please login again");
       }
 
-      final data = await workoutService.getMyWorkouts(
-        token,
-      );
+      final data = await workoutService.getMyWorkouts(token);
+
+      List<dynamic> workoutList = [];
+      if (data is Map && data.containsKey('workouts')) {
+        final workoutsData = data['workouts'];
+        if (workoutsData is List) {
+          workoutList = workoutsData;
+        }
+      } else if (data is List<dynamic>) {
+        workoutList = data as List<dynamic>;
+      }
 
       setState(() {
-        workouts = data;
+        workouts = workoutList.map((e) => WorkoutModel.fromJson(e)).toList();
         loading = false;
       });
     } catch (e) {
+      if (e.toString().contains('401')) return;
+
       setState(() {
+        fetchError = "Couldn't load workouts right now. Please check your connection.";
         loading = false;
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-        ),
-      );
     }
   }
 
@@ -332,68 +345,37 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
           SafeArea(
             child: loading
-                ? Center(
-                    child: CircularProgressIndicator(color: _accent),
-                  )
-                : RefreshIndicator(
-                    onRefresh: loadWorkouts,
-                    color: _accent,
-                    backgroundColor: const Color(0xff203A43),
-                    child: workouts.isEmpty
-                        ? ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.only(top: kToolbarHeight),
-                            children: [
-                              SizedBox(
-                                height:
-                                    MediaQuery.of(context).size.height * .5,
-                                child: Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 64,
-                                        height: 64,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color:
-                                              Colors.white.withOpacity(.08),
-                                        ),
-                                        child: const Icon(
-                                          Icons.fitness_center_outlined,
-                                          color: Colors.white54,
-                                          size: 28,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 14),
-                                      Text(
-                                        "No workouts assigned",
-                                        style: GoogleFonts.poppins(
-                                          color: Colors.white70,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                ? const LoadingSkeletonList(itemCount: 4)
+                : fetchError != null
+                    ? ErrorStateWidget(
+                        message: fetchError!,
+                        onRetry: loadWorkouts,
+                      )
+                    : RefreshIndicator(
+                        onRefresh: loadWorkouts,
+                        color: _accent,
+                        backgroundColor: const Color(0xff203A43),
+                        child: workouts.isEmpty
+                            ? EmptyStateWidget(
+                                icon: Icons.fitness_center_rounded,
+                                title: "No Workouts Assigned",
+                                description: "Your trainer has not assigned any workout routines for today. Check back soon!",
+                              )
+                            : ListView.builder(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  kToolbarHeight + 16,
+                                  16,
+                                  16,
                                 ),
+                                itemCount: workouts.length,
+                                itemBuilder: (_, index) {
+                                  return workoutCard(
+                                    workouts[index],
+                                  );
+                                },
                               ),
-                            ],
-                          )
-                        : ListView.builder(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              kToolbarHeight + 16,
-                              16,
-                              16,
-                            ),
-                            itemCount: workouts.length,
-                            itemBuilder: (_, index) {
-                              return workoutCard(
-                                workouts[index],
-                              );
-                            },
-                          ),
-                  ),
+                      ),
           ),
         ],
       ),

@@ -33,6 +33,7 @@ exports.addClient = async (req, res) => {
     } = req.body;
 
     const existingClient = await Client.findOne({
+      gym: req.gym._id,
       email: email.toLowerCase(),
     });
 
@@ -58,6 +59,7 @@ exports.addClient = async (req, res) => {
 
     // Create Client
     const client = await Client.create({
+      gym: req.gym._id,
       trainer: req.trainer._id,
 
       name,
@@ -88,6 +90,7 @@ exports.addClient = async (req, res) => {
 
     // Create First Membership History
     await Membership.create({
+      gym: req.gym._id,
       trainer: req.trainer._id,
       client: client._id,
 
@@ -122,6 +125,7 @@ exports.addClient = async (req, res) => {
 exports.getClients = async (req, res) => {
   try {
     const clients = await Client.find({
+      gym: req.gym._id,
       trainer: req.trainer._id,
     }).sort({ createdAt: -1 });
 
@@ -140,6 +144,7 @@ exports.getClient = async (req, res) => {
   try {
     const client = await Client.findOne({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 
@@ -162,6 +167,7 @@ exports.updateClient = async (req, res) => {
   try {
     const client = await Client.findOne({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 
@@ -227,14 +233,14 @@ async function generateReceiptNo() {
   const prefix = `RCPT-${y}${m}${d}-`;
 
   const lastPayment = await Payment.findOne({
-      receiptNo: { $regex: `^${prefix}` },
+    receiptNo: { $regex: `^${prefix}` },
   }).sort({ createdAt: -1 });
 
   let nextNumber = 1;
 
   if (lastPayment && lastPayment.receiptNo) {
-      const parts = lastPayment.receiptNo.split("-");
-      nextNumber = parseInt(parts[2], 10) + 1;
+    const parts = lastPayment.receiptNo.split("-");
+    nextNumber = parseInt(parts[2], 10) + 1;
   }
 
   return `${prefix}${String(nextNumber).padStart(4, "0")}`;
@@ -242,49 +248,49 @@ async function generateReceiptNo() {
 exports.updateBalance = async (req, res) => {
   try {
 
-      const { amount, paymentMethod, remarks } = req.body;
+    const { amount, paymentMethod, remarks } = req.body;
 
-      const client = await Client.findOne({
-          _id: req.params.id,
-          trainer: req.trainer._id,
+    const client = await Client.findOne({
+      _id: req.params.id,
+      trainer: req.trainer._id,
+    });
+
+    if (!client) {
+      return res.status(404).json({
+        message: "Client not found",
       });
+    }
 
-      if (!client) {
-          return res.status(404).json({
-              message: "Client not found",
-          });
-      }
+    client.amountPaid += Number(amount);
 
-      client.amountPaid += Number(amount);
+    client.balanceDue -= Number(amount);
 
-      client.balanceDue -= Number(amount);
+    if (client.balanceDue < 0) {
+      client.balanceDue = 0;
+    }
 
-      if (client.balanceDue < 0) {
-          client.balanceDue = 0;
-      }
+    await client.save();
 
-      await client.save();
+    const receiptNo = await generateReceiptNo();
 
-      const receiptNo = await generateReceiptNo();
+    await Payment.create({
+      trainer: req.trainer._id,
+      client: client._id,
+      receiptNo,
+      amount: Number(amount),
+      paymentMethod: paymentMethod || "Cash",
+      paymentType: "Balance",
+      status: "Success",
+      remarks: remarks || "Balance Payment",
+    });
 
-      await Payment.create({
-          trainer: req.trainer._id,
-          client: client._id,
-          receiptNo,
-          amount: Number(amount),
-          paymentMethod: paymentMethod || "Cash",
-          paymentType: "Balance",
-          status: "Success",
-          remarks: remarks || "Balance Payment",
-      });
-
-      res.json(client);
+    res.json(client);
 
   } catch (err) {
 
-      res.status(500).json({
-          message: err.message,
-      });
+    res.status(500).json({
+      message: err.message,
+    });
 
   }
 };
@@ -296,6 +302,7 @@ exports.deleteClient = async (req, res) => {
   try {
     const client = await Client.findOneAndDelete({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 
@@ -391,8 +398,16 @@ exports.addMyProgress = async (req, res) => {
       });
     }
 
+    const gymId = req.client?.gym?._id || req.client?.gym || req.gym?._id;
+
+    if (!gymId) {
+      return res.status(400).json({
+        message: "Gym association is required",
+      });
+    }
+
     const effectiveHeight =
-      height || req.client.height || 0;
+      height || req.client?.height || 0;
 
     let bmi = 0;
 
@@ -408,6 +423,7 @@ exports.addMyProgress = async (req, res) => {
     }
 
     const progress = await Progress.create({
+      gym: gymId,
       trainer: req.client.trainer,
       client: req.client._id,
       date: date || Date.now(),
@@ -423,8 +439,13 @@ exports.addMyProgress = async (req, res) => {
       progress,
     });
   } catch (err) {
+    if (err.name === "ValidationError") {
+      return res.status(400).json({
+        message: err.message,
+      });
+    }
     res.status(500).json({
-      message: err.message,
+      message: "Internal server error",
     });
   }
 };

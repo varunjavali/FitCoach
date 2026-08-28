@@ -2,14 +2,14 @@ const Client = require("../models/Client");
 const Payment = require("../models/Payment");
 
 
-
 exports.getDashboard = async (req, res) => {
- 
+
   try {
     const trainerId = req.trainer._id;
+    const gymId = req.gym._id;
 
-    // Clients
-    const clients = await Client.find({ trainer: trainerId });
+    // Clients - only active clients assigned to this trainer
+    const clients = await Client.find({ gym: gymId, trainer: trainerId, isActive: true });
 
     const totalClients = clients.length;
 
@@ -33,6 +33,7 @@ exports.getDashboard = async (req, res) => {
     const todayResult = await Payment.aggregate([
       {
         $match: {
+          gym: gymId,
           trainer: trainerId,
           status: "Success",
           createdAt: { $gte: today },
@@ -56,6 +57,7 @@ exports.getDashboard = async (req, res) => {
     const monthResult = await Payment.aggregate([
       {
         $match: {
+          gym: gymId,
           trainer: trainerId,
           status: "Success",
           createdAt: { $gte: monthStart },
@@ -73,6 +75,7 @@ exports.getDashboard = async (req, res) => {
     const totalRevenueResult = await Payment.aggregate([
       {
         $match: {
+          gym: gymId,
           trainer: trainerId,
           status: "Success",
         },
@@ -87,6 +90,7 @@ exports.getDashboard = async (req, res) => {
 
     // Payment count
     const totalTransactions = await Payment.countDocuments({
+      gym: gymId,
       trainer: trainerId,
       status: "Success",
     });
@@ -122,7 +126,7 @@ exports.getDashboard = async (req, res) => {
 
       totalTransactions,
     });
-    
+
   } catch (err) {
     res.status(500).json({
       message: err.message,

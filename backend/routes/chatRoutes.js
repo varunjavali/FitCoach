@@ -11,13 +11,11 @@ const {
   getConversation,
   getMyConversation,
   markAsRead,
+  markTrainerRead,
   uploadChatMedia,
 } = require("../controllers/chatController");
 
-// Media upload (image/audio/video) — accepts either a trainer or a
-// client JWT since both apps share this endpoint. Must come before
-// nothing else conflicts since this router only has GET/PUT routes
-// below.
+// Media upload (image/audio/video)
 router.post(
   "/upload",
   chatAuthMiddleware,
@@ -30,6 +28,13 @@ router.get(
   "/trainer/:clientId",
   authMiddleware,
   getConversation
+);
+
+// Trainer marks client messages as read
+router.put(
+  "/trainer/read/:clientId",
+  authMiddleware,
+  markTrainerRead
 );
 
 // Client loads own conversation

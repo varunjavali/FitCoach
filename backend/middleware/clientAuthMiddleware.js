@@ -18,7 +18,7 @@ module.exports = async (req, res, next) => {
       process.env.JWT_SECRET
     );
 
-    const client = await Client.findById(decoded.id);
+    const client = await Client.findById(decoded.id).populate("gym");
 
     if (!client) {
       return res.status(401).json({
@@ -26,13 +26,27 @@ module.exports = async (req, res, next) => {
       });
     }
 
+    if (!client.isActive) {
+      return res.status(403).json({
+        message: "Client account is inactive or suspended.",
+      });
+    }
+
+    if (!client.gym || !client.gym.isActive) {
+      return res.status(403).json({
+        message: "Gym is not active.",
+      });
+    }
+
     req.client = client;
+    req.gym = client.gym;
 
     next();
 
   } catch (err) {
     console.error(err);
 
+    // Don't expose stack traces in production
     return res.status(401).json({
       message: "Unauthorized",
     });

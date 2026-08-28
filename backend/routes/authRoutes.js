@@ -1,6 +1,5 @@
 const express = require("express");
 const authMiddleware = require("../middleware/authMiddleware");
-const clientAuthMiddleware = require("../middleware/clientAuthMiddleware");
 
 const router = express.Router();
 
@@ -8,18 +7,14 @@ const router = express.Router();
 const {
   register,
   login,
-  clientLogin,
-  clientChangePassword,
 } = require("../controllers/authController");
+const { loginClient } = require("../controllers/clientAuthController");
 
 router.post("/register", register);
 
 router.post("/login", login);
-router.post("/client-login", clientLogin);
-router.put(
-  "/client-change-password",
-  clientAuthMiddleware,
-  clientChangePassword
-);
+
+// Alias route for Flutter client compatibility
+router.post("/client-login", loginClient);
 
 module.exports = router;

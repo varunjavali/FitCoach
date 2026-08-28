@@ -13,7 +13,7 @@ import '../../models/client_model.dart';
 import '../membership/MembershipHistoryScreen.dart'
     show MembershipHistoryScreen;
 import '../workouts/client_workout_list_screen.dart';
-import 'edit_client_screen.dart';
+
 
 class ClientDetailsScreen extends StatefulWidget {
   final ClientModel client;
@@ -409,89 +409,6 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                                 ClientProgressListScreen(client: client),
                           ),
                         );
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.card_membership,
-                      title: "Renew\nMembership",
-                      color: Colors.blue,
-                      onTap: () async {
-                        final updatedClient = await Navigator.push<ClientModel>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                RenewMembershipScreen(client: client),
-                          ),
-                        );
-
-                        if (updatedClient != null) {
-                          setState(() {
-                            client = updatedClient;
-                          });
-                        }
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.history,
-                      title: "Membership\nHistory",
-                      color: Colors.deepOrange,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                MembershipHistoryScreen(client: client),
-                          ),
-                        );
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.account_balance_wallet,
-                      title: "Update\nBalance",
-                      color: Colors.indigo,
-                      onTap: () async {
-                        final updated = await Navigator.push<ClientModel>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                UpdateBalanceScreen(client: client),
-                          ),
-                        );
-
-                        if (updated != null) {
-                          setState(() {
-                            client = updated;
-                          });
-                        }
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.bar_chart,
-                      title: "Reports",
-                      color: Colors.deepPurple,
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Coming Soon")),
-                        );
-                      },
-                    ),
-                    _actionCard(
-                      icon: Icons.edit,
-                      title: "Edit Client",
-                      color: _tealAccent,
-                      onTap: () async {
-                        final updated = await Navigator.push<ClientModel>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => EditClientScreen(client: client),
-                          ),
-                        );
-
-                        if (updated != null) {
-                          setState(() {
-                            client = updated;
-                          });
-                        }
                       },
                     ),
                   ],

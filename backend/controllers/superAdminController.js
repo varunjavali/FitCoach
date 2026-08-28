@@ -1,7 +1,10 @@
 const SuperAdmin = require("../models/SuperAdmin");
 const Gym = require("../models/Gym");
+const AuditLog = require("../models/AuditLog");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
+const gymOnboardingService = require("../services/gymOnboardingService");
 
 // ===============================
 // Super Admin Login
@@ -197,7 +200,81 @@ exports.getAllGyms = async (req, res) => {
 };
 
 // ===============================
-// Create New Gym
+// Onboard New Gym (Complete Flow)
+// ===============================
+exports.onboardGym = async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const { gym, admin, subscription } = req.body;
+
+    // Step 1: Validate input data
+    const validation = gymOnboardingService.validateGymOnboardingData({
+      gym,
+      admin,
+      subscription,
+    });
+
+    if (!validation.isValid) {
+      await session.abortTransaction();
+      return res.status(400).json({
+        message: "Validation failed",
+        errors: validation.errors,
+      });
+    }
+
+    // Step 2: Check email uniqueness
+    const emailCheck = await gymOnboardingService.checkEmailUniqueness(gym.email, admin.email);
+
+    if (!emailCheck.isUnique) {
+      await session.abortTransaction();
+      return res.status(400).json({
+        message: "Email validation failed",
+        errors: emailCheck.errors,
+      });
+    }
+
+    // Step 3: Create gym with admin atomically
+    const result = await gymOnboardingService.createGymWithAdmin(
+      gym,
+      admin,
+      subscription,
+      req.superAdmin._id,
+      session
+    );
+
+    // Step 4: Commit transaction
+    await session.commitTransaction();
+
+    // Step 5: Return response with credentials (shown only once)
+    res.status(201).json({
+      message: "Gym onboarded successfully",
+      gym: gymOnboardingService.formatGymResponse(result.gym),
+      credentials: result.credentials,
+      auditLog: {
+        _id: result.auditLog._id,
+        action: result.auditLog.action,
+        timestamp: result.auditLog.createdAt,
+      },
+      warning:
+        "⚠️ Store these credentials securely. The temporary password will expire in 24 hours.",
+    });
+  } catch (err) {
+    await session.abortTransaction();
+    console.error("[ERROR] Gym onboarding failed:", err);
+
+    res.status(500).json({
+      message: err.message || "Failed to onboard gym",
+      error: process.env.NODE_ENV === "development" ? err.message : undefined,
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
+// ===============================
+// Create New Gym (Legacy - for backward compatibility)
 // ===============================
 exports.createGym = async (req, res) => {
   try {

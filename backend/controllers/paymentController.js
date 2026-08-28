@@ -41,6 +41,7 @@ exports.addPayment = async (req, res) => {
 
     const client = await Client.findOne({
       _id: clientId,
+      gym: req.gym._id,
       trainer: trainerId,
     });
 
@@ -52,6 +53,7 @@ exports.addPayment = async (req, res) => {
 
     // Create payment without receipt number first
     const payment = new Payment({
+      gym: req.gym._id,
       trainer: trainerId,
       client: clientId,
       amount,
@@ -92,8 +94,19 @@ exports.addPayment = async (req, res) => {
   } catch (err) {
     console.error(err);
 
+    if (err.name === "ValidationError") {
+      return res.status(400).json({
+        message: err.message,
+      });
+    }
+    if (err.code === 11000) {
+      return res.status(409).json({
+        message: "Duplicate payment entry",
+      });
+    }
+
     res.status(500).json({
-      message: err.message,
+      message: "Internal server error",
     });
   }
 };
@@ -105,6 +118,7 @@ exports.addPayment = async (req, res) => {
 exports.getPayments = async (req, res) => {
   try {
     const payments = await Payment.find({
+      gym: req.gym._id,
       trainer: req.trainer._id,
     })
       .populate("client", "name phone email")
@@ -128,6 +142,7 @@ exports.getClientPayments = async (req, res) => {
   try {
     const client = await Client.findOne({
       _id: req.params.clientId,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 
@@ -138,6 +153,7 @@ exports.getClientPayments = async (req, res) => {
     }
 
     const payments = await Payment.find({
+      gym: req.gym._id,
       trainer: req.trainer._id,
       client: req.params.clientId,
     })
@@ -162,6 +178,7 @@ exports.getPayment = async (req, res) => {
   try {
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     }).populate("client", "name phone email");
 
@@ -187,6 +204,7 @@ exports.deletePayment = async (req, res) => {
   try {
     const payment = await Payment.findOne({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 
@@ -196,7 +214,10 @@ exports.deletePayment = async (req, res) => {
       });
     }
 
-    const client = await Client.findById(payment.client);
+    const client = await Client.findOne({
+      _id: payment.client,
+      gym: req.gym._id,
+    });
 
     if (client) {
       client.amountPaid -= payment.amount;

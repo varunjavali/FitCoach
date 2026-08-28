@@ -3,12 +3,12 @@ import 'api_service.dart';
 import '../models/workout_model.dart';
 
 class WorkoutService {
-  Future<List<WorkoutModel>> getMyWorkouts(
+  Future<Map<String, dynamic>> getMyWorkouts(
     String token,
   ) async {
     try {
       final response = await ApiService.dio.get(
-        "/clients/workouts",
+        "/client-workouts",
         options: Options(
           headers: {
             "Authorization": "Bearer $token",
@@ -16,9 +16,7 @@ class WorkoutService {
         ),
       );
 
-      return (response.data as List)
-          .map((e) => WorkoutModel.fromJson(e))
-          .toList();
+      return response.data;
     } on DioException catch (e) {
       throw Exception(
         e.response?.data["message"] ??

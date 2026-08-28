@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../config/api_constants.dart';
 import '../../models/dashboard_model.dart';
+import '../../models/banner_model.dart';
 import '../../services/dashboard_service.dart';
 import '../membership/membership_screen.dart' show MembershipScreen;
 import 'progress_screen.dart';
@@ -17,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   DashboardModel? dashboard;
+  List<GymBannerModel> banners = [];
+  int currentBannerIndex = 0;
 
   bool loading = true;
   String? error;
@@ -30,7 +34,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadDashboard() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final token = prefs.getString("clientToken");
 
       if (token == null) {
@@ -41,10 +44,12 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      final data = await DashboardService().getDashboard(token);
+      final dashData = await DashboardService().getDashboard(token);
+      final bannerData = await DashboardService().getGymBanners(token);
 
       setState(() {
-        dashboard = data;
+        dashboard = dashData;
+        banners = bannerData;
         loading = false;
       });
     } catch (e) {
@@ -57,12 +62,152 @@ class _HomeScreenState extends State<HomeScreen> {
 
   double get bmi {
     if (dashboard == null) return 0;
-
     final h = dashboard!.client.height / 100;
-
     if (h == 0) return 0;
-
     return dashboard!.client.weight / (h * h);
+  }
+
+  String resolveImageUrl(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return "${ApiConstants.mediaBaseUrl}$url";
+  }
+
+  Widget bannerCarousel() {
+    if (banners == null || banners.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: const [
+            Icon(Icons.campaign_rounded, color: Colors.amber, size: 22),
+            SizedBox(width: 8),
+            Text(
+              "Gym Announcements & Offers",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 170,
+          child: PageView.builder(
+            itemCount: banners.length,
+            onPageChanged: (index) {
+              setState(() {
+                currentBannerIndex = index;
+              });
+            },
+            itemBuilder: (context, index) {
+              final b = banners[index];
+              final hasTitle = (b.title ?? '').trim().isNotEmpty;
+              final hasDesc = (b.description ?? '').trim().isNotEmpty;
+
+              return Container(
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4)),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Image.network(
+                          resolveImageUrl(b.imageUrl),
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              color: Colors.blueGrey.shade800,
+                              child: const Center(
+                                child: Icon(Icons.broken_image, color: Colors.white54, size: 40),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withOpacity(0.85),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 14,
+                        left: 16,
+                        right: 16,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (hasTitle)
+                              Text(
+                                b.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (hasDesc) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                b.description,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (banners.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              banners.length,
+              (i) => Container(
+                width: currentBannerIndex == i ? 18 : 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: currentBannerIndex == i ? Colors.amber : Colors.white24,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+      ],
+    );
   }
 
   Widget dashboardCard({
@@ -88,9 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 backgroundColor: color.withOpacity(.15),
                 child: Icon(icon, color: color, size: 28),
               ),
-
               const SizedBox(width: 18),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,14 +245,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-
                     const SizedBox(height: 6),
-
                     Text(subtitle, style: const TextStyle(color: Colors.grey)),
                   ],
                 ),
               ),
-
               const Icon(Icons.arrow_forward_ios, size: 18),
             ],
           ),
@@ -135,9 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const SizedBox(height: 8),
-
               Text(title, style: const TextStyle(color: Colors.grey)),
             ],
           ),
@@ -166,8 +304,6 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
         centerTitle: true,
         title: const Text("Fitness Equation"),
-
-        // Profile Image (Top Left)
         leadingWidth: 65,
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
@@ -184,8 +320,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-
-        // Balance Due (Top Right)
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -222,6 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Welcome Banner
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -238,9 +373,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       "Welcome Back 👋",
                       style: TextStyle(color: Colors.white70),
                     ),
-
                     const SizedBox(height: 8),
-
                     Text(
                       dashboard!.client.name,
                       style: const TextStyle(
@@ -249,9 +382,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-
                     const SizedBox(height: 8),
-
                     Text(
                       dashboard!.client.goal,
                       style: const TextStyle(color: Colors.white70),
@@ -260,7 +391,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-              const SizedBox(height: 25),
+              const SizedBox(height: 20),
+
+              // Gym Advertisements & Announcements Carousel
+              bannerCarousel(),
 
               Row(
                 children: [
@@ -269,14 +403,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     "${dashboard!.client.weight} kg",
                     Colors.blue,
                   ),
-
                   const SizedBox(width: 12),
-
                   statCard("BMI", bmi.toStringAsFixed(1), Colors.orange),
                 ],
               ),
-
-              const SizedBox(height: 12),
 
               const SizedBox(height: 20),
 
@@ -310,6 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.amber,
                 ),
               ),
+
               dashboardCard(
                 title: "Goal",
                 subtitle: dashboard!.client.goal,

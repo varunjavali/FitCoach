@@ -5,7 +5,6 @@ import '../../services/dashboard_service.dart';
 import '../../services/client_service.dart';
 
 import '../clients/client_list_screen.dart';
-import '../payments/payment_list_screen.dart';
 import '../progress/progress_client_list_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -513,32 +512,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Transform.translate(
-                    offset: const Offset(0, -10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: OutlinedButton.icon(
-                        onPressed: showStatistics,
-                        icon: const Icon(Icons.bar_chart),
-                        label: const Text(
-                          "View Statistics",
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _tealAccent,
-                          backgroundColor: Colors.white,
-                          side: BorderSide(color: _tealAccent.withOpacity(.4)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
                   const Text(
                     "Quick Actions",
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -566,19 +539,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onTap: openClients,
                         color: _primaryGreen,
                       ),
-                      actionButton(
-                        icon: Icons.payment,
-                        title: "Payments",
-                        color: Colors.indigo,
-                        onTap: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const PaymentListScreen(),
-                            ),
-                          );
-                        },
-                      ),
+
                       actionButton(
                         icon: Icons.fitness_center,
                         title: "Workout",

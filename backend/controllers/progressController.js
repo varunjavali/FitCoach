@@ -24,18 +24,26 @@ exports.createProgress = async (req, res) => {
       photo,
     } = req.body;
 
+    if (!clientId) {
+      return res.status(422).json({ message: "Client ID is required" });
+    }
+
+    // Verify client exists, is active, and is assigned to this trainer
     const client = await Client.findOne({
       _id: clientId,
+      gym: req.gym._id,
       trainer: req.trainer._id,
+      isActive: true,
     });
 
     if (!client) {
-      return res.status(404).json({
-        message: "Client not found",
+      return res.status(403).json({
+        message: "Client not found or not assigned to you",
       });
     }
 
     const progress = await Progress.create({
+      gym: req.gym._id,
       trainer: req.trainer._id,
       client: client._id,
       date,
@@ -69,6 +77,7 @@ exports.createProgress = async (req, res) => {
 exports.getProgressList = async (req, res) => {
   try {
     const progress = await Progress.find({
+      gym: req.gym._id,
       trainer: req.trainer._id,
     })
       .populate("client", "name email phone")
@@ -87,7 +96,22 @@ exports.getProgressList = async (req, res) => {
 // ===============================
 exports.getClientProgress = async (req, res) => {
   try {
+    // Verify client exists and is assigned to this trainer
+    const client = await Client.findOne({
+      _id: req.params.clientId,
+      gym: req.gym._id,
+      trainer: req.trainer._id,
+      isActive: true,
+    });
+
+    if (!client) {
+      return res.status(403).json({
+        message: "Client not found or not assigned to you",
+      });
+    }
+
     const progress = await Progress.find({
+      gym: req.gym._id,
       trainer: req.trainer._id,
       client: req.params.clientId,
     }).sort({ createdAt: -1 });
@@ -107,6 +131,7 @@ exports.getProgress = async (req, res) => {
   try {
     const progress = await Progress.findOne({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     }).populate("client", "name email phone");
 
@@ -132,6 +157,7 @@ exports.updateProgress = async (req, res) => {
     const progress = await Progress.findOneAndUpdate(
       {
         _id: req.params.id,
+        gym: req.gym._id,
         trainer: req.trainer._id,
       },
       req.body,
@@ -161,6 +187,7 @@ exports.deleteProgress = async (req, res) => {
   try {
     const progress = await Progress.findOneAndDelete({
       _id: req.params.id,
+      gym: req.gym._id,
       trainer: req.trainer._id,
     });
 

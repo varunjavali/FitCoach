@@ -1,8 +1,7 @@
 const express = require("express");
-
 const router = express.Router();
-
-const authMiddleware = require("../middleware/authMiddleware");
+const gymAuthMiddleware = require("../middleware/gymAuthMiddleware");
+const requirePermission = require("../middleware/requirePermission");
 
 const {
   renewMembership,
@@ -11,24 +10,11 @@ const {
   cancelMembership,
 } = require("../controllers/membershipController");
 
-router.post("/renew/:clientId", authMiddleware, renewMembership);
+router.use(gymAuthMiddleware);
 
-router.get(
-  "/history/:clientId",
-  authMiddleware,
-  getMembershipHistory
-);
-
-router.get(
-  "/current/:clientId",
-  authMiddleware,
-  getCurrentMembership
-);
-
-router.put(
-  "/cancel/:membershipId",
-  authMiddleware,
-  cancelMembership
-);
+router.post("/renew/:clientId", requirePermission("memberships.renew"), renewMembership);
+router.get("/history/:clientId", requirePermission("memberships.view"), getMembershipHistory);
+router.get("/current/:clientId", requirePermission("memberships.view"), getCurrentMembership);
+router.put("/cancel/:membershipId", requirePermission("memberships.renew"), cancelMembership);
 
 module.exports = router;

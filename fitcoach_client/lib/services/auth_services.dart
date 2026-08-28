@@ -9,7 +9,7 @@ class AuthService {
   ) async {
     try {
       final response = await ApiService.dio.post(
-        "/auth/client-login",
+        "/client-auth/login",
         data: {
           "email": email,
           "password": password,

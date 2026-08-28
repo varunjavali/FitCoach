@@ -23,7 +23,7 @@ const authMiddleware = async (req, res, next) => {
 
     console.log("Decoded JWT:", decoded);
 
-    const trainer = await Trainer.findById(decoded.id).select("-password");
+    const trainer = await Trainer.findById(decoded.id).select("-password").populate("gym");
 
     console.log("Trainer Found:", trainer);
 
@@ -33,12 +33,26 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
+    if (!trainer.isActive || trainer.status !== "Active") {
+      return res.status(403).json({
+        message: "Trainer account is inactive or suspended.",
+      });
+    }
+
+    if (!trainer.gym || !trainer.gym.isActive) {
+      return res.status(403).json({
+        message: "Gym is not active.",
+      });
+    }
+
     req.trainer = trainer;
+    req.gym = trainer.gym;
 
     next();
   } catch (err) {
-    console.log(err);
+    console.error(err);
 
+    // Don't expose stack traces in production
     res.status(401).json({
       message: "Invalid or expired token.",
     });

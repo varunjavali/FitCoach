@@ -7,7 +7,7 @@ class ProgressService {
   Future<List<ProgressModel>> getMyProgress(String token) async {
     try {
       final response = await ApiService.dio.get(
-        "/clients/progress",
+        "/client-progress",
         options: Options(
           headers: {
             "Authorization": "Bearer $token",
