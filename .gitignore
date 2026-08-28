@@ -9,8 +9,11 @@
 .credentials*
 .secrets*
 
-# Dependencies
+# Dependencies & Caches
 node_modules/
+**/node_modules/
+.vite/
+**/.vite/
 package-lock.json
 yarn.lock
 
