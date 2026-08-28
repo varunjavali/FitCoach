@@ -1,4 +1,5 @@
-require("dotenv").config();
+require("dotenv").config({ path: __dirname + "/.env" });
+console.log("MONGO_URI loaded:", process.env.MONGO_URI ? "YES" : "NO");
 
 const express = require("express");
 const cors = require("cors");
@@ -21,7 +22,8 @@ const clientDashboardRoutes = require("./routes/clientDashboardRoutes");
 const clientAuthRoutes = require("./routes/clientAuthRoutes");
 const chatRoutes = require("./routes/chatRoutes");
 const membershipRoutes = require("./routes/membershipRoutes");
-const paymentRoutes = require("./routes/paymentRoutes");
+const membershipPlanRoutes = require("./routes/membershipPlanRoutes");
+
 const clientMembershipRoutes = require("./routes/clientMembershipRoutes");
 const clientPaymentRoutes = require("./routes/clientPaymentRoutes");
 const clientWorkoutRoutes = require("./routes/clientWorkoutRoutes");
@@ -40,11 +42,29 @@ const superAdminRoutes = require("./routes/superAdminRoutes");
 // Socket
 const initializeSocket = require("./socket/socket");
 
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+
 // Middleware
 const authMiddleware = require("./middleware/authMiddleware");
+const errorHandler = require("./middleware/errorMiddleware");
+const AppError = require("./utils/appError");
+
+
 
 const app = express();
 const server = http.createServer(app);
+const superAdminRoutes = require("./routes/superAdminRoutes");
+const foodRoutes = require("./routes/foodRoutes");
+const supplierRoutes = require("./routes/supplierRoutes");
+const inventoryRoutes = require("./routes/inventoryRoutes");
+const purchaseRoutes = require("./routes/purchaseRoutes");
+const stockMovementRoutes = require("./routes/stockMovementRoutes");
+const saleRoutes = require("./routes/saleRoutes");
+const expenseRoutes = require("./routes/expenseRoutes");
+
+
+
 
 // ==================================
 // Socket.IO
@@ -69,7 +89,7 @@ initializeSocket(io);
 connectDB();
 
 // ==================================
-// Middleware
+// Middleware & Security
 // ==================================
 // Configure CORS for production
 const corsOptions = {
@@ -99,7 +119,7 @@ app.use((err, req, res, next) => {
 // Static files (chat media uploads)
 // ==================================
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
-app.use("/api/payments", paymentRoutes);
+
 
 
 app.use(
@@ -117,10 +137,13 @@ app.use(
 app.use("/api/auth", authRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/memberships", membershipRoutes);
+app.use("/api/membership-plans", membershipPlanRoutes);
 app.use("/api/clients", clientRoutes);
 app.use("/api/workouts", workoutRoutes);
 app.use("/api/diets", dietRoutes);
 app.use("/api/progress", progressRoutes);
+app.use("/api/branches", branchRoutes);
+app.use("/api/branch-requests", branchRequestRoutes);
 
 // ==================================
 // Client APIs
@@ -170,8 +193,19 @@ app.get("/api/profile", authMiddleware, (req, res) => {
   res.json(req.trainer);
 });
 
+// Handle Unhandled Routes (404)
+app.use((req, res, next) => {
+  next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
+});
+
+
+
+// Global Error Handler
+app.use(errorHandler);
+
 
 // Start Server
+
 
 const PORT = process.env.PORT || 5000;
 

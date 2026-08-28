@@ -12,9 +12,9 @@ import '../../models/workout_model.dart';
 import '../../services/workout_service.dart';
 
 class ClientWorkoutListScreen extends StatefulWidget {
-  final ClientModel client;
+  final ClientModel? client;
 
-  const ClientWorkoutListScreen({super.key, required this.client});
+  const ClientWorkoutListScreen({super.key, this.client});
 
   @override
   State<ClientWorkoutListScreen> createState() =>
@@ -62,7 +62,7 @@ class _ClientWorkoutListScreenState extends State<ClientWorkoutListScreen> {
 
       final data = await workoutService.getClientWorkouts(
         token,
-        widget.client.id,
+        widget.client?.id ?? '',
       );
 
       setState(() {
@@ -189,7 +189,7 @@ class _ClientWorkoutListScreenState extends State<ClientWorkoutListScreen> {
                     final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => AddWorkoutScreen(workout: workout),
+                        builder: (_) => AddWorkoutScreen(workout: workout, client: widget.client),
                       ),
                     );
 
@@ -265,12 +265,12 @@ class _ClientWorkoutListScreenState extends State<ClientWorkoutListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: _glassAppBar("${widget.client.name}'s Workouts"),
+      appBar: _glassAppBar("${widget.client?.name ?? 'Client'}'s Workouts"),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final result = await Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const AddWorkoutScreen()),
+            MaterialPageRoute(builder: (_) => AddWorkoutScreen(client: widget.client)),
           );
 
           if (result == true) {

@@ -43,7 +43,7 @@ class AuthService {
   ) async {
     try {
       final response = await ApiService.dio.put(
-        "/client-auth/change-password",
+        "/auth/client-change-password",
         data: {
           "currentPassword": currentPassword,
           "newPassword": newPassword,
@@ -63,8 +63,69 @@ class AuthService {
     }
   }
 
-  
-  Future<void> logout() async {
-    
+  /// Get Member Profile
+  Future<Map<String, dynamic>> getProfile(String token) async {
+    try {
+      final response = await ApiService.dio.get(
+        "/auth/client-profile",
+        options: Options(
+          headers: {
+            "Authorization": "Bearer $token",
+          },
+        ),
+      );
+
+      return response.data;
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data["message"] ?? "Failed to get profile",
+      );
+    }
   }
+
+  /// Update Member Profile
+  Future<Map<String, dynamic>> updateProfile(
+    String token,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      final response = await ApiService.dio.put(
+        "/auth/client-profile",
+        data: data,
+        options: Options(
+          headers: {
+            "Authorization": "Bearer $token",
+          },
+        ),
+      );
+
+      return response.data;
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data["message"] ?? "Failed to update profile",
+      );
+    }
+  }
+
+  /// Get Member Dashboard
+  Future<Map<String, dynamic>> getMemberDashboard(String token) async {
+    try {
+      final response = await ApiService.dio.get(
+        "/auth/member-dashboard",
+        options: Options(
+          headers: {
+            "Authorization": "Bearer $token",
+          },
+        ),
+      );
+
+      return response.data;
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data["message"] ?? "Failed to get dashboard",
+      );
+    }
+  }
+
+  Future<void> logout() async {}
 }

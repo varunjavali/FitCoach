@@ -15,7 +15,7 @@ class DashboardService {
       ),
     );
 
-    return DashboardModel.fromJson(response.data);
+    return DashboardModel.fromJson(response);
   }
 
   Future<List<GymBannerModel>> getGymBanners(String token) async {

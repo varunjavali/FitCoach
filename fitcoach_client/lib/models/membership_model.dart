@@ -26,10 +26,15 @@ class MembershipModel {
   factory MembershipModel.fromJson(Map<String, dynamic> json) {
     return MembershipModel(
       id: json["_id"]?.toString() ?? "",
-      badge: json["badge"]?.toString() ?? "",
+      // Backend may send 'badge' or 'membershipBadge'
+      badge: (json["badge"] ?? json["membershipBadge"] ?? "").toString(),
       durationMonths: json["durationMonths"] ?? 0,
-      startDate: DateTime.parse(json["startDate"]),
-      endDate: DateTime.parse(json["endDate"]),
+      startDate: json["startDate"] == null
+          ? DateTime.now()
+          : DateTime.parse(json["startDate"]),
+      endDate: json["endDate"] == null
+          ? DateTime.now()
+          : DateTime.parse(json["endDate"]),
       totalFees: (json["totalFees"] ?? 0).toDouble(),
       amountPaid: (json["amountPaid"] ?? 0).toDouble(),
       balanceDue: (json["balanceDue"] ?? 0).toDouble(),

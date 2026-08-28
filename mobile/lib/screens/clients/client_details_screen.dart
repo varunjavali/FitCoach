@@ -7,8 +7,6 @@ import 'package:fit_coach/screens/membership/RenewMembershipScreen.dart'
 import 'package:fit_coach/screens/progress/client_progress_list_screen.dart'
     show ClientProgressListScreen;
 import 'package:flutter/material.dart';
-import 'package:fit_coach/screens/clients/update_balance_screen.dart';
-
 import '../../models/client_model.dart';
 import '../membership/MembershipHistoryScreen.dart'
     show MembershipHistoryScreen;

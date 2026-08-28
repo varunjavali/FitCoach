@@ -3,14 +3,25 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+const authMiddleware = require("../middleware/authMiddleware");
+const memberAuthMiddleware = require("../middleware/memberAuthMiddleware");
 
 const {
-  register,
+
+  registerUser,
+
   login,
 } = require("../controllers/authController");
 const { loginClient } = require("../controllers/clientAuthController");
 
-router.post("/register", register);
+const validate = require("../middleware/validateMiddleware");
+const {
+  loginSchema,
+  registerUserSchema,
+  changePasswordSchema,
+  clientLoginSchema,
+  clientChangePasswordSchema
+} = require("../validations/authValidation");
 
 router.post("/login", login);
 

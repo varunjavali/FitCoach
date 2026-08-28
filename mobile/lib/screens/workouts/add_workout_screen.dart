@@ -11,8 +11,9 @@ import '../../services/workout_service.dart';
 
 class AddWorkoutScreen extends StatefulWidget {
   final WorkoutModel? workout;
+  final ClientModel? client;
 
-  const AddWorkoutScreen({super.key, this.workout});
+  const AddWorkoutScreen({super.key, this.workout, this.client});
 
   @override
   State<AddWorkoutScreen> createState() => _AddWorkoutScreenState();
@@ -82,26 +83,51 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
   void initState() {
     super.initState();
 
-    loadClients();
+    // If client is pre-selected (from ClientWorkoutListScreen), use it directly
+    if (widget.client != null) {
+      selectedClient = widget.client;
+      loadingClients = false;
+      clients = [widget.client!];
 
-    if (widget.workout != null) {
-      titleController.text = widget.workout!.title;
+      if (widget.workout != null) {
+        titleController.text = widget.workout!.title;
+        selectedDay = widget.workout!.day;
 
-      selectedDay = widget.workout!.day;
-
-      exercises = widget.workout!.exercises
-          .map(
-            (e) => ExerciseModel(
-              exerciseName: e.exerciseName,
-              sets: e.sets,
-              reps: e.reps,
-              weight: e.weight,
-              rest: e.rest,
-            ),
-          )
-          .toList();
+        exercises = widget.workout!.exercises
+            .map(
+              (e) => ExerciseModel(
+                exerciseName: e.exerciseName,
+                sets: e.sets,
+                reps: e.reps,
+                weight: e.weight,
+                rest: e.rest,
+              ),
+            )
+            .toList();
+      } else {
+        addExercise();
+      }
     } else {
-      addExercise();
+      loadClients();
+
+      if (widget.workout != null) {
+        titleController.text = widget.workout!.title;
+        selectedDay = widget.workout!.day;
+
+        exercises = widget.workout!.exercises
+            .map(
+              (e) => ExerciseModel(
+                exerciseName: e.exerciseName,
+                sets: e.sets,
+                reps: e.reps,
+                weight: e.weight,
+                rest: e.rest,
+              ),
+            )
+            .toList();
+      } else {
+        addExercise();
+      }
     }
   }
 

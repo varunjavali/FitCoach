@@ -1,6 +1,9 @@
 const Membership = require("../models/Membership");
-const Client = require("../models/Client");
-const Payment = require("../models/Payment");
+const MembershipPlan = require("../models/MembershipPlan");
+const Member = require("../models/Member");
+const Gym = require("../models/Gym");
+const Branch = require("../models/Branch");
+const User = require("../models/User");
 
 async function generateReceiptNo() {
   const count = await Payment.countDocuments();

@@ -53,9 +53,15 @@ class _HomeScreenState extends State<HomeScreen> {
         loading = false;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+      
       setState(() {
         loading = false;
-        error = e.toString();
+        error = "Something went wrong. Please try again.";
       });
     }
   }
@@ -236,6 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 18),
               Expanded(
                 child: Column(
+
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -330,13 +337,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: dashboard!.client.balanceDue > 0
+                  color: (dashboard!.membership?.balanceDue ?? 0) > 0
                       ? Colors.redAccent
                       : Colors.green,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  "Due ₹${dashboard!.client.balanceDue.toStringAsFixed(0)}",
+                  "Due ₹${(dashboard!.membership?.balanceDue ?? 0).toStringAsFixed(0)}",
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,

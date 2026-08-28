@@ -1,23 +1,48 @@
 const jwt = require("jsonwebtoken");
-const Trainer = require("../models/Trainer");
+
+const User = require("../models/User");
+const Role = require("../models/Role");
+const RolePermission = require("../models/RolePermission");
+
+// =====================================================
+// Authentication Middleware
+// =====================================================
 
 const authMiddleware = async (req, res, next) => {
   try {
-    const authHeader = req.header("Authorization");
 
-    if (!authHeader) {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
-        message: "Access denied. No token provided.",
+        success: false,
+        message: "Access denied. Token missing.",
       });
     }
 
-    if (!authHeader.startsWith("Bearer ")) {
+    const token = authHeader.split(" ")[1];
+
+    let decoded;
+
+    try {
+      decoded = jwt.verify(
+        token,
+        process.env.JWT_SECRET
+      );
+    } catch (err) {
       return res.status(401).json({
-        message: "Invalid token format.",
+        success: false,
+        message: "Invalid or expired token.",
       });
     }
 
-    const token = authHeader.replace("Bearer ", "");
+    const user = await User.findOne({
+      _id: decoded.id,
+      isDeleted: false,
+    })
+      .populate("role")
+      .populate("gym")
+      .populate("branch");
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
@@ -56,6 +81,7 @@ const authMiddleware = async (req, res, next) => {
     res.status(401).json({
       message: "Invalid or expired token.",
     });
+
   }
 };
 

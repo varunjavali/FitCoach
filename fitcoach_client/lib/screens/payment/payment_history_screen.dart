@@ -55,6 +55,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       final summary = data["summary"];
 
       setState(() {
+
         totalFees = (summary["totalFees"] ?? 0).toDouble();
         amountPaid = (summary["amountPaid"] ?? 0).toDouble();
         balanceDue = (summary["balanceDue"] ?? 0).toDouble();
@@ -64,6 +65,12 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
         loading = false;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
         error = e.toString();

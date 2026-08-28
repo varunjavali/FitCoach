@@ -94,6 +94,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
         loading = false;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       // Network failed — fall back to whatever's cached locally.
       final cachedJson = prefs.getString(_cacheKey);
       final pending = await _loadPending(prefs);
@@ -129,6 +135,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         .map((e) => ProgressModel.fromJson(e).copyWith(isPending: true))
         .toList();
   }
+
 
   Future<void> _savePending(
     SharedPreferences prefs,
@@ -247,20 +254,20 @@ class _ProgressScreenState extends State<ProgressScreen> {
   InputDecoration _fieldDecoration(String label) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: Colors.white70),
+      labelStyle: GoogleFonts.poppins(color: Colors.white70),
       filled: true,
-      fillColor: Colors.white.withOpacity(.08),
+      fillColor: Colors.white.withOpacity(.06),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: Colors.white.withOpacity(.12)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: _accent, width: 1.5),
+        borderSide: const BorderSide(color: Colors.greenAccent),
       ),
     );
   }
@@ -269,468 +276,444 @@ class _ProgressScreenState extends State<ProgressScreen> {
     final weightController = TextEditingController();
     final heightController = TextEditingController();
     final notesController = TextEditingController();
-    String? pickedPhotoPath;
+    String? photoPath;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            return ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xff0F2027),
+                    Color(0xff203A43),
+                    Color(0xff2C5364),
+                  ],
+                ),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border.all(color: Colors.white.withOpacity(.12)),
               ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.white.withOpacity(.14),
-                        const Color(0xff203A43).withOpacity(.97),
-                      ],
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      "Log Progress",
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
                     ),
-                    border: Border(
-                      top: BorderSide(color: Colors.white.withOpacity(.25)),
+                    const SizedBox(height: 20),
+                    TextField(
+                      controller: weightController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _fieldDecoration("Weight (kg) *"),
                     ),
-                  ),
-                  padding: EdgeInsets.only(
-                    left: 20,
-                    right: 20,
-                    top: 20,
-                    bottom:
-                        MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: heightController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _fieldDecoration("Height (cm) — optional"),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 3,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _fieldDecoration("Notes (optional)"),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
                       children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 16),
-                            decoration: BoxDecoration(
-                              color: Colors.white24,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          "Log Progress",
-                          style: GoogleFonts.poppins(
-                            fontSize: 19,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: weightController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: const TextStyle(color: Colors.white),
-                          decoration: _fieldDecoration("Weight (kg) *"),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: heightController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: const TextStyle(color: Colors.white),
-                          decoration:
-                              _fieldDecoration("Height (cm) — optional"),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: notesController,
-                          maxLines: 2,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: _fieldDecoration("Notes — optional"),
-                        ),
-                        const SizedBox(height: 12),
-                        if (pickedPhotoPath != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.file(
-                                File(pickedPhotoPath!),
-                                height: 140,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(
-                              color: Colors.white.withOpacity(.30),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () async {
-                            final file = await _picker.pickImage(
-                              source: ImageSource.gallery,
-                              imageQuality: 80,
-                            );
-                            if (file != null) {
-                              setSheetState(() {
-                                pickedPhotoPath = file.path;
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.add_a_photo, size: 18),
-                          label: Text(
-                            pickedPhotoPath == null
-                                ? "Add Progress Photo"
-                                : "Change Photo",
-                            style: GoogleFonts.poppins(fontSize: 13),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _accent,
-                              foregroundColor: Colors.black,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: () {
-                              final weight = double.tryParse(
-                                weightController.text.trim(),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await _picker.pickImage(
+                                source: ImageSource.gallery,
+                                maxWidth: 800,
+                                imageQuality: 80,
                               );
-
-                              if (weight == null || weight <= 0) {
-                                ScaffoldMessenger.of(sheetContext)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                    content: Text("Enter a valid weight"),
-                                  ),
-                                );
-                                return;
+                              if (picked != null) {
+                                setState(() {
+                                  photoPath = picked.path;
+                                });
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Photo selected"),
+                                    ),
+                                  );
+                                }
                               }
-
-                              final height = double.tryParse(
-                                heightController.text.trim(),
-                              );
-
-                              Navigator.pop(sheetContext);
-
-                              _submitEntry(
-                                weight: weight,
-                                height: height,
-                                notes: notesController.text.trim(),
-                                photoPath: pickedPhotoPath,
-                              );
                             },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                "Save Entry",
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
+                            icon: const Icon(Icons.photo_library),
+                            label: const Text("Gallery"),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await _picker.pickImage(
+                                source: ImageSource.camera,
+                                maxWidth: 800,
+                                imageQuality: 80,
+                              );
+                              if (picked != null) {
+                                setState(() {
+                                  photoPath = picked.path;
+                                });
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Photo captured"),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            icon: const Icon(Icons.camera_alt),
+                            label: const Text("Camera"),
                           ),
                         ),
                       ],
                     ),
-                  ),
+                    if (photoPath != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        height: 100,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          image: DecorationImage(
+                            image: FileImage(File(photoPath!)),
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: () {
+                        if (weightController.text.trim().isEmpty) return;
+                        final weight = double.parse(weightController.text);
+                        final height = heightController.text.isEmpty
+                            ? null
+                            : double.parse(heightController.text);
+                        Navigator.pop(context);
+                        _submitEntry(
+                          weight: weight,
+                          height: height,
+                          notes: notesController.text,
+                          photoPath: photoPath,
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _accent,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        "Save Entry",
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ),
               ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _viewPhoto(String urlOrPath) {
-    final isNetwork = urlOrPath.startsWith("http");
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(backgroundColor: Colors.black, elevation: 0),
-          body: Center(
-            child: InteractiveViewer(
-              child: isNetwork
-                  ? Image.network(urlOrPath)
-                  : Image.file(File(urlOrPath)),
             ),
           ),
         ),
       ),
     );
-  }
-
-  List<ProgressModel> get chartEntries {
-    final sorted = [...entries]..sort((a, b) => a.date.compareTo(b.date));
-    return sorted;
-  }
-
-  //---------------------------------------------------------
-  // Themed building blocks
-  //---------------------------------------------------------
-
-  Widget _glassCard({required Widget child, EdgeInsets? padding}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withOpacity(.12),
-                Colors.white.withOpacity(.05),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(.18)),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  Widget _photoThumb(String urlOrPath, {double size = 90}) {
-    final isNetwork = urlOrPath.startsWith("http");
-
-    return isNetwork
-        ? Image.network(
-            urlOrPath,
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-          )
-        : Image.file(
-            File(urlOrPath),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-          );
   }
 
   Widget _buildChart() {
-    final points = chartEntries;
+    if (entries.isEmpty) return const SizedBox();
 
-    if (points.length < 2) {
-      return _glassCard(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: Text(
-            "Log at least 2 entries to see your weight trend",
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(color: Colors.white60, fontSize: 13),
-          ),
+    final validEntries = entries
+        .where((e) => e.weight > 0)
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+
+    if (validEntries.length < 2) return const SizedBox();
+
+    final spots = validEntries.asMap().entries.map((entry) {
+      return FlSpot(entry.key.toDouble(), entry.value.weight);
+    }).toList();
+
+    final minY = validEntries.map((e) => e.weight).reduce((a, b) => a < b ? a : b) - 2;
+    final maxY = validEntries.map((e) => e.weight).reduce((a, b) => a > b ? a : b) + 2;
+
+    return Container(
+      height: 250,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withOpacity(.08),
+            Colors.white.withOpacity(.02),
+          ],
         ),
-      );
-    }
-
-    final spots = <FlSpot>[
-      for (var i = 0; i < points.length; i++)
-        FlSpot(i.toDouble(), points[i].weight),
-    ];
-
-    final minY = points.map((e) => e.weight).reduce((a, b) => a < b ? a : b);
-    final maxY = points.map((e) => e.weight).reduce((a, b) => a > b ? a : b);
-
-    return _glassCard(
-      padding: const EdgeInsets.fromLTRB(12, 20, 20, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 8, bottom: 12),
-            child: Text(
-              "Weight Trend",
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                color: Colors.white,
-              ),
+        border: Border.all(color: Colors.white.withOpacity(.12)),
+      ),
+      child: LineChart(
+        LineChartData(
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            horizontalInterval: 2,
+            getDrawingHorizontalLine: (value) => FlLine(
+              color: Colors.white.withOpacity(.06),
+              strokeWidth: 1,
             ),
           ),
-          SizedBox(
-            height: 180,
-            child: LineChart(
-              LineChartData(
-                minY: (minY - 2).floorToDouble(),
-                maxY: (maxY + 2).ceilToDouble(),
-                gridData: const FlGridData(show: false),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  bottomTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 34,
-                      getTitlesWidget: (value, meta) => Text(
-                        value.toStringAsFixed(0),
-                        style: GoogleFonts.poppins(
-                          color: Colors.white54,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
+          titlesData: FlTitlesData(
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                interval: 2,
+                reservedSize: 42,
+                getTitlesWidget: (value, meta) => Text(
+                  "${value.toInt()}kg",
+                  style: GoogleFonts.poppins(
+                    color: Colors.white38,
+                    fontSize: 10,
                   ),
                 ),
-                borderData: FlBorderData(show: false),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spots,
-                    isCurved: true,
-                    color: _accent,
-                    barWidth: 3,
-                    dotData: FlDotData(
-                      show: true,
-                      getDotPainter: (spot, percent, bar, index) =>
-                          FlDotCirclePainter(
-                        radius: 3.5,
-                        color: _accent,
-                        strokeWidth: 2,
-                        strokeColor: const Color(0xff0F2027),
-                      ),
-                    ),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      color: _accent.withOpacity(0.12),
-                    ),
-                  ),
-                ],
               ),
             ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                interval: 1,
+                reservedSize: 30,
+                getTitlesWidget: (value, meta) {
+                  if (value < 0 || value >= validEntries.length) {
+                    return const SizedBox();
+                  }
+                  final date = validEntries[value.toInt()].date;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      "${date.day}/${date.month}",
+                      style: GoogleFonts.poppins(
+                        color: Colors.white38,
+                        fontSize: 10,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           ),
-        ],
+          borderData: FlBorderData(show: false),
+          minX: 0,
+          maxX: (validEntries.length - 1).toDouble(),
+          minY: minY,
+          maxY: maxY,
+          lineBarsData: [
+            LineChartBarData(
+              spots: spots,
+              isCurved: true,
+              gradient: LinearGradient(colors: [_accent, Colors.tealAccent]),
+              barWidth: 3,
+              isStrokeCapRound: true,
+              dotData: FlDotData(
+                show: true,
+                getDotPainter: (spot, percent, barData, index) =>
+                    FlDotCirclePainter(
+                      radius: 5,
+                      color: _accent,
+                      strokeWidth: 2,
+                      strokeColor: Colors.black,
+                    ),
+              ),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  colors: [
+                    _accent.withOpacity(.3),
+                    Colors.tealAccent.withOpacity(.05),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildPhotoStrip() {
-    final withPhotos = entries.where((e) => e.photo != null).toList();
+    final photoEntries = entries.where((e) => e.photo != null).toList();
+    if (photoEntries.isEmpty) return const SizedBox();
 
-    if (withPhotos.isEmpty) return const SizedBox.shrink();
-
-    return SizedBox(
-      height: 90,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: withPhotos.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, index) {
-          final entry = withPhotos[index];
-          return GestureDetector(
-            onTap: () => _viewPhoto(entry.photo!),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white.withOpacity(.18)),
-                  borderRadius: BorderRadius.circular(12),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          "Progress Photos",
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 100,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: photoEntries.length,
+            itemBuilder: (_, index) {
+              final entry = photoEntries[index];
+              return Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Stack(
+                    children: [
+                      Image.network(
+                        entry.photo!,
+                        width: 100,
+                        height: 100,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 100,
+                          height: 100,
+                          color: Colors.white12,
+                          child: const Icon(Icons.broken_image, color: Colors.white24),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.black.withOpacity(.7),
+                                Colors.transparent,
+                              ],
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                            ),
+                          ),
+                          child: Text(
+                            "${entry.date.day}/${entry.date.month}",
+                            style: GoogleFonts.poppins(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: _photoThumb(entry.photo!),
-              ),
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildEntryTile(ProgressModel entry) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.06),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withOpacity(.10)),
-        ),
-        child: Row(
-          children: [
-            entry.photo != null
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _photoThumb(entry.photo!, size: 44),
-                  )
-                : Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _accent.withOpacity(.16),
-                    ),
-                    child: Icon(
-                      Icons.monitor_weight_outlined,
-                      color: _accent,
-                      size: 18,
-                    ),
-                  ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "${entry.weight.toStringAsFixed(1)} kg"
-                    "${entry.bmi > 0 ? "  •  BMI ${entry.bmi.toStringAsFixed(1)}" : ""}",
-                    style: GoogleFonts.poppins(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    "${entry.date.day}/${entry.date.month}/${entry.date.year}"
-                    "${entry.notes.isNotEmpty ? "  •  ${entry.notes}" : ""}",
-                    style: GoogleFonts.poppins(
-                      color: Colors.white54,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (entry.isPending)
-              const Icon(
-                Icons.cloud_upload_outlined,
-                color: Colors.orangeAccent,
-                size: 18,
-              ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withOpacity(.07),
+            Colors.white.withOpacity(.02),
           ],
         ),
+        border: Border.all(color: Colors.white.withOpacity(.10)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _accent.withOpacity(.15),
+            ),
+            child: Icon(
+              Icons.monitor_weight,
+              color: _accent,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "${entry.weight.toStringAsFixed(1)} kg"
+                  "${entry.bmi > 0 ? "  •  BMI ${entry.bmi.toStringAsFixed(1)}" : ""}",
+                  style: GoogleFonts.poppins(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  "${entry.date.day}/${entry.date.month}/${entry.date.year}"
+                  "${entry.notes.isNotEmpty ? "  •  ${entry.notes}" : ""}",
+                  style: GoogleFonts.poppins(
+                    color: Colors.white54,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (entry.isPending)
+            const Icon(
+              Icons.cloud_upload_outlined,
+              color: Colors.orangeAccent,
+              size: 18,
+            ),
+        ],
       ),
     );
   }

@@ -381,4 +381,5 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
     );
   }
+
 }

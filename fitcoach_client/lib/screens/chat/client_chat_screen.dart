@@ -34,7 +34,7 @@ class _ClientChatScreenState
   String trainerId = "";
   String clientId = "";
 
- 
+
   static const _bgGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -99,6 +99,11 @@ class _ClientChatScreenState
 
       scrollBottom();
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
       debugPrint(e.toString());
     }
   }
@@ -139,6 +144,7 @@ class _ClientChatScreenState
   String _dateLabel(DateTime date) {
     final now = DateTime.now();
     final local = date.toLocal();
+
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(local.year, local.month, local.day);
     final diff = today.difference(day).inDays;

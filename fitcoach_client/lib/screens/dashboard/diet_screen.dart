@@ -82,7 +82,7 @@ class _DietScreenState extends State<DietScreen> {
 
       setState(() {
         loading = false;
-        error = e.toString();
+        error = "Something went wrong. Please try again.";
       });
     }
   }
@@ -98,6 +98,7 @@ class _DietScreenState extends State<DietScreen> {
       case "snack":
       case "snacks":
         return Icons.cookie;
+
       default:
         return Icons.restaurant;
     }

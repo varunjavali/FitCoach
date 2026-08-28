@@ -3,48 +3,36 @@ const express = require("express");
 const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
+const authorizePermission = require("../middleware/permissionMiddleware");
 
 const {
   createProgress,
-  getProgressList,
-  getClientProgress,
   getProgress,
+  getSingleProgress,
+  getProgressByMember,
+  getLatestProgress,
+  searchProgress,
   updateProgress,
   deleteProgress,
+  getProgressStatistics,
 } = require("../controllers/progressController");
 
+// Protect All Routes
+router.use(authMiddleware);
+
 // Create Progress
-router.post("/", authMiddleware, createProgress);
+router.post("/", authorizePermission("PROGRESS_CREATE"), createProgress);
 
-// Get all progress
-router.get("/", authMiddleware, getProgressList);
+// Read / Search / Statistics
+router.get("/search", authorizePermission("PROGRESS_VIEW"), searchProgress);
+router.get("/statistics", authorizePermission("PROGRESS_VIEW"), getProgressStatistics);
+router.get("/latest/:memberId", authorizePermission("PROGRESS_VIEW"), getLatestProgress);
+router.get("/member/:memberId", authorizePermission("PROGRESS_VIEW"), getProgressByMember);
+router.get("/", authorizePermission("PROGRESS_VIEW"), getProgress);
+router.get("/:id", authorizePermission("PROGRESS_VIEW"), getSingleProgress);
 
-// Get progress by client
-router.get(
-  "/client/:clientId",
-  authMiddleware,
-  getClientProgress
-);
+// Update / Delete
+router.put("/:id", authorizePermission("PROGRESS_UPDATE"), updateProgress);
+router.delete("/:id", authorizePermission("PROGRESS_DELETE"), deleteProgress);
 
-// Get single progress
-router.get(
-  "/:id",
-  authMiddleware,
-  getProgress
-);
-
-// Update progress
-router.put(
-  "/:id",
-  authMiddleware,
-  updateProgress
-);
-
-// Delete progress
-router.delete(
-  "/:id",
-  authMiddleware,
-  deleteProgress
-);
-
-module.exports = router;
+module.exports = router;

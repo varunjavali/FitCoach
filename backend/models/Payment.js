@@ -9,8 +9,9 @@ const paymentSchema = new mongoose.Schema(
     },
     trainer: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Trainer",
-      required: true,
+      ref: "User",
+      default: null,
+      index: true,
     },
     client: {
       type: mongoose.Schema.Types.ObjectId,
@@ -19,33 +20,90 @@ const paymentSchema = new mongoose.Schema(
     },
     receiptNo: {
       type: String,
+      required: true,
       unique: true,
+      trim: true,
     },
     amount: {
       type: Number,
       required: true,
+      min: 0,
     },
     paymentMethod: {
       type: String,
-      enum: ["Cash", "UPI", "Card", "Bank"],
+      enum: [
+        "Cash",
+        "UPI",
+        "Card",
+        "Bank Transfer",
+        "Cheque",
+      ],
+      required: true,
       default: "Cash",
+      index: true,
     },
     paymentType: {
       type: String,
-      enum: ["Membership", "Renewal", "Balance", "Refund"],
-      default: "Membership",
+      enum: [
+        "Admission Fee",
+        "Membership Fee",
+        "Renewal",
+        "Personal Training",
+        "Locker",
+        "Merchandise",
+        "Other",
+      ],
+      default: "Membership Fee",
+      index: true,
+    },
+
+    // =====================================================
+    // Transaction
+    // =====================================================
+
+    transactionId: {
+      type: String,
+      default: "",
+      trim: true,
     },
     status: {
       type: String,
-      enum: ["Success", "Cancelled", "Refunded"],
+      enum: [
+        "Pending",
+        "Success",
+        "Failed",
+        "Refunded",
+      ],
       default: "Success",
+      index: true,
     },
     remarks: {
       type: String,
       default: "",
+      trim: true,
+    },
+
+    receivedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      virtuals: true,
+    },
+    toObject: {
+      virtuals: true,
+    },
+  }
 );
 
 module.exports = mongoose.model("Payment", paymentSchema);

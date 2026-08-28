@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() {
@@ -14,6 +15,7 @@ class FitCoachClient extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: "FitCoach Client",
+      navigatorKey: navigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.green,

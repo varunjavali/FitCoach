@@ -17,11 +17,11 @@ import '../../widgets/chat_bubble.dart';
 import '../../widgets/message_input.dart';
 
 class TrainerChatScreen extends StatefulWidget {
-  final ClientModel client;
+  final ClientModel? client;
 
   const TrainerChatScreen({
     super.key,
-    required this.client,
+    this.client,
   });
 
   @override
@@ -85,7 +85,7 @@ class _TrainerChatScreenState
 
       final chats = await chatService.getConversation(
         token,
-        widget.client.id,
+        widget.client?.id ?? '',
       );
 
       setState(() {
@@ -94,7 +94,7 @@ class _TrainerChatScreenState
 
       socket.joinConversation(
         trainerId,
-        widget.client.id,
+        widget.client?.id ?? '',
       );
 
       scrollBottom();
@@ -108,7 +108,7 @@ class _TrainerChatScreenState
 
     socket.sendMessage(
       trainerId: trainerId,
-      clientId: widget.client.id,
+      clientId: widget.client?.id ?? '',
       sender: "trainer",
       text: messageController.text.trim(),
       type: "text",
@@ -137,7 +137,7 @@ class _TrainerChatScreenState
 
       socket.sendMessage(
         trainerId: trainerId,
-        clientId: widget.client.id,
+        clientId: widget.client?.id ?? '',
         sender: "trainer",
         type: type,
         mediaUrl: fullUrl,
@@ -383,7 +383,7 @@ class _TrainerChatScreenState
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(widget.client.name),
+              child: Text(widget.client?.name ?? 'Client'),
             ),
           ],
         ),

@@ -9,9 +9,9 @@ import 'add_progress_screen.dart';
 import 'progress_detail_screen.dart';
 
 class ClientProgressListScreen extends StatefulWidget {
-  final ClientModel client;
+  final ClientModel? client;
 
-  const ClientProgressListScreen({super.key, required this.client});
+  const ClientProgressListScreen({super.key, this.client});
 
   @override
   State<ClientProgressListScreen> createState() =>
@@ -43,7 +43,7 @@ class _ClientProgressListScreenState extends State<ClientProgressListScreen> {
 
       final data = await progressService.getClientProgress(
         token,
-        widget.client.id,
+        widget.client?.id ?? '',
       );
 
       setState(() {
@@ -194,23 +194,23 @@ class _ClientProgressListScreenState extends State<ClientProgressListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text("${widget.client.name}'s Progress")),
-      // floatingActionButton: FloatingActionButton.extended(
-      //   onPressed: () async {
-      //     final result = await Navigator.push(
-      //       context,
-      //       MaterialPageRoute(
-      //         builder: (_) => const AddProgressScreen(),
-      //       ),
-      //     );
+      appBar: AppBar(title: Text("${widget.client?.name ?? 'Client'}'s Progress")),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final result = await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AddProgressScreen(client: widget.client),
+            ),
+          );
 
-      //     if (result == true) {
-      //       loadProgress();
-      //     }
-      //   },
-      //   icon: const Icon(Icons.add),
-      //   label: const Text("Add Progress"),
-      // ),
+          if (result == true) {
+            loadProgress();
+          }
+        },
+        icon: const Icon(Icons.add),
+        label: const Text("Add Progress"),
+      ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(

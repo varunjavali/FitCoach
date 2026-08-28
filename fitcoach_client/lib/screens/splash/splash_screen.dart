@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/login_screen.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../../services/api_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -40,7 +42,6 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> checkLogin() async {
-
     await Future.delayed(const Duration(seconds: 2));
 
     final prefs = await SharedPreferences.getInstance();
@@ -50,12 +51,42 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
 
     if (token != null) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-        ),
-      );
+      // Validate token by making a test API call
+      try {
+        final response = await ApiService.dio.get(
+          "/auth/client-profile",
+          options: Options(
+            headers: {
+              "Authorization": "Bearer $token",
+            },
+          ),
+        );
+        
+        if (!mounted) return;
+        
+        // Token is valid, proceed to dashboard
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const DashboardScreen(),
+          ),
+        );
+      } catch (e) {
+        // Token is invalid/expired, clear and go to login
+        await prefs.remove('clientToken');
+        await prefs.remove('clientId');
+        await prefs.remove('clientName');
+        await prefs.remove('clientEmail');
+        
+        if (!mounted) return;
+        
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const LoginScreen(),
+          ),
+        );
+      }
     } else {
       Navigator.pushReplacement(
         context,
@@ -111,6 +142,7 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ).animate().fadeIn(),
           ),
+
 
           //-------------------------------------------------
           // Center Content

@@ -24,10 +24,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool obscure = true;
   bool loading = false;
 
-  //---------------------------------------------------------
-  // Theme constants — shared across the app
-  //---------------------------------------------------------
-
   static final _accent = Colors.greenAccent.shade400;
 
   Future<void> login() async {
@@ -44,19 +40,34 @@ class _LoginScreenState extends State<LoginScreen> {
       });
 
       final response = await authService.login(
-        
         emailController.text.trim(),
         passwordController.text.trim(),
-        
       );
-      print(response);
 
       final prefs = await SharedPreferences.getInstance();
 
-      await prefs.setString("token", response["token"]);
-      await prefs.setString("trainerName", response["trainer"]["name"]);
-      await prefs.setString("trainerId", response["trainer"]["_id"]);
-      print("Saved Trainer ID: ${prefs.getString("trainerId")}");
+      await prefs.setString("token", response["token"] ?? "");
+
+      if (response["user"] != null) {
+        final userData = response["user"];
+        final fullName = userData["fullName"] ??
+            "${userData["firstName"] ?? ""} ${userData["lastName"] ?? ""}".trim();
+        await prefs.setString("trainerName", fullName.isEmpty ? "User" : fullName);
+        await prefs.setString("trainerId", userData["_id"] ?? "");
+        await prefs.setString("userType", "staff");
+      } else if (response["member"] != null) {
+        final memberData = response["member"];
+        final fullName = memberData["fullName"] ??
+            "${memberData["firstName"] ?? ""} ${memberData["lastName"] ?? ""}".trim();
+        await prefs.setString("trainerName", fullName.isEmpty ? "Client" : fullName);
+        await prefs.setString("trainerId", memberData["_id"] ?? "");
+        await prefs.setString("userType", "member");
+      } else if (response["trainer"] != null) {
+        final trainerData = response["trainer"];
+        await prefs.setString("trainerName", trainerData["name"] ?? "Trainer");
+        await prefs.setString("trainerId", trainerData["_id"] ?? "");
+        await prefs.setString("userType", "staff");
+      }
 
       if (!mounted) return;
 
@@ -66,7 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(response["message"]),
+          content: Text(response["message"] ?? "Login successful"),
           backgroundColor: Colors.green,
         ),
       );
@@ -104,295 +115,219 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Stack(
         children: [
-
-          //-------------------------------------------------
-          // Animated Background Gradient
-          //-------------------------------------------------
-
           Container(
-            width: double.infinity,
-            height: double.infinity,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
+                colors: [
+                  Color(0xFF0F172A),
+                  Color(0xFF1E293B),
+                  Color(0xFF0F172A),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xff0F2027),
-                  Color(0xff203A43),
-                  Color(0xff2C5364),
-                ],
               ),
             ),
           ),
-
-          //-------------------------------------------------
-          // Floating Decorative Circles
-          //-------------------------------------------------
-
           Positioned(
             top: -100,
-            left: -70,
+            left: -100,
             child: Container(
-              width: 220,
-              height: 220,
+              width: 300,
+              height: 300,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(0.08),
+                gradient: RadialGradient(
+                  colors: [
+                    _accent.withOpacity(0.3),
+                    Colors.transparent,
+                  ],
+                ),
               ),
-            ).animate().scale(duration: 1500.ms),
+            ),
           ),
-
           Positioned(
-            bottom: -120,
-            right: -80,
+            bottom: -50,
+            right: -50,
             child: Container(
-              width: 280,
-              height: 280,
+              width: 250,
+              height: 250,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(0.08),
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.blue.withOpacity(0.2),
+                    Colors.transparent,
+                  ],
+                ),
               ),
-            ).animate().fadeIn(),
+            ),
           ),
-
-          //-------------------------------------------------
-          // Center Login Card
-          //-------------------------------------------------
-
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: GlassmorphicContainer(
-                width: size.width > 500 ? 420 : double.infinity,
-                // Responsive height so short viewports never overflow.
-                height: size.height > 680 ? 600 : size.height * 0.9,
-                borderRadius: 30,
-                blur: 20,
-                alignment: Alignment.center,
-                border: 1.5,
-                linearGradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(.18),
-                    Colors.white.withOpacity(.08),
-                  ],
-                ),
-                borderGradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(.40),
-                    Colors.white.withOpacity(.15),
-                  ],
-                ),
-                // Own scroll view so content that's ever taller than
-                // the card scrolls instead of overflowing.
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(30),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-
-                      //-------------------------------------------------
-                      // Logo
-                      //-------------------------------------------------
-
-                      Container(
-                        width: 90,
-                        height: 90,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(.10),
-                          border: Border.all(color: Colors.white24),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.fitness_center_rounded,
+                      size: 64,
+                      color: _accent,
+                    ).animate().scale(
+                          duration: 600.ms,
+                          curve: Curves.easeOutBack,
                         ),
-                        child: Icon(
-                          Icons.fitness_center,
-                          size: 46,
-                          color: _accent,
-                        ),
-                      )
-                          .animate()
-                          .fadeIn(duration: 700.ms)
-                          .scale(
-                            begin: const Offset(.7, .7),
-                            end: const Offset(1, 1),
-                          ),
-
-                      const SizedBox(height: 20),
-
-                      //-------------------------------------------------
-                      // App Name
-                      //-------------------------------------------------
-
-                      Text(
-                        "FitCoach",
-                        style: GoogleFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ).animate().fadeIn(delay: 300.ms).slideY(begin: .5, end: 0),
-
-                      const SizedBox(height: 8),
-
-                      Text(
-                        "Trainer Login",
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                          color: Colors.white70,
-                          fontSize: 14,
-                        ),
+                    const SizedBox(height: 16),
+                    Text(
+                      "FITCOACH",
+                      style: GoogleFonts.poppins(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 2,
                       ),
-
-                      const SizedBox(height: 35),
-
-                      //-------------------------------------------------
-                      // Email TextField
-                      //-------------------------------------------------
-
-                      TextField(
-                        controller: emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: "Email",
-                          labelStyle: const TextStyle(color: Colors.white70),
-                          prefixIcon: const Icon(
-                            Icons.email_outlined,
-                            color: Colors.white,
-                          ),
-                          filled: true,
-                          fillColor: Colors.white.withOpacity(.10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide(
-                              color: _accent,
-                              width: 1.5,
+                    ).animate().fadeIn(delay: 200.ms),
+                    const SizedBox(height: 6),
+                    Text(
+                      "Management Portal",
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        color: Colors.white54,
+                      ),
+                    ).animate().fadeIn(delay: 300.ms),
+                    const SizedBox(height: 40),
+                    GlassmorphicContainer(
+                      width: double.infinity,
+                      height: 350,
+                      borderRadius: 24,
+                      blur: 20,
+                      alignment: Alignment.center,
+                      border: 1.5,
+                      linearGradient: LinearGradient(
+                        colors: [
+                          Colors.white.withOpacity(0.1),
+                          Colors.white.withOpacity(0.03),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderGradient: LinearGradient(
+                        colors: [
+                          _accent.withOpacity(0.5),
+                          Colors.white.withOpacity(0.1),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              "Welcome Back",
+                              style: GoogleFonts.poppins(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                          ),
-                        ),
-                      ).animate().fadeIn(delay: 500.ms).slideX(begin: -.2),
-
-                      const SizedBox(height: 20),
-
-                      //-------------------------------------------------
-                      // Password TextField
-                      //-------------------------------------------------
-
-                      TextField(
-                        controller: passwordController,
-                        obscureText: obscure,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: "Password",
-                          labelStyle: const TextStyle(color: Colors.white70),
-                          prefixIcon: const Icon(
-                            Icons.lock_outline,
-                            color: Colors.white,
-                          ),
-                          suffixIcon: IconButton(
-                            onPressed: () {
-                              setState(() {
-                                obscure = !obscure;
-                              });
-                            },
-                            icon: Icon(
-                              obscure ? Icons.visibility : Icons.visibility_off,
-                              color: Colors.white,
-                            ),
-                          ),
-                          filled: true,
-                          fillColor: Colors.white.withOpacity(.10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide(
-                              color: _accent,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ).animate().fadeIn(delay: 700.ms).slideX(begin: .2),
-
-                      const SizedBox(height: 30),
-
-                      //-------------------------------------------------
-                      // Login Button
-                      //-------------------------------------------------
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 55,
-                        child: ElevatedButton(
-                          onPressed: loading ? null : login,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _accent,
-                            foregroundColor: Colors.black,
-                            elevation: 8,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          child: loading
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.black,
-                                    strokeWidth: 2.5,
-                                  ),
-                                )
-                              : Text(
-                                  "LOGIN",
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black,
-                                  ),
+                            const SizedBox(height: 24),
+                            TextField(
+                              controller: emailController,
+                              style: const TextStyle(color: Colors.white),
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(
+                                hintText: "Email",
+                                hintStyle: const TextStyle(color: Colors.white38),
+                                prefixIcon: const Icon(
+                                  Icons.email_outlined,
+                                  color: Colors.white54,
                                 ),
-                        ),
-                      ).animate().fadeIn(delay: 900.ms).scale(),
-
-                      const SizedBox(height: 15),
-
-                      TextButton(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                "Registration screen coming next...",
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                  horizontal: 16,
+                                ),
                               ),
                             ),
-                          );
-                        },
-                        child: Text(
-                          "Create Account",
-                          style: GoogleFonts.poppins(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w500,
-                          ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: passwordController,
+                              obscureText: obscure,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                hintText: "Password",
+                                hintStyle: const TextStyle(color: Colors.white38),
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline,
+                                  color: Colors.white54,
+                                ),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    obscure
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: Colors.white54,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      obscure = !obscure;
+                                    });
+                                  },
+                                ),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                  horizontal: 16,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            ElevatedButton(
+                              onPressed: loading ? null : login,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _accent,
+                                foregroundColor: Colors.black,
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                elevation: 0,
+                              ),
+                              child: loading
+                                  ? const SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.black,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(
+                                      "SIGN IN",
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0),
+                  ],
                 ),
               ),
             ),

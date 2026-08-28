@@ -30,6 +30,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
+
       Color(0xff0F2027),
       Color(0xff203A43),
       Color(0xff2C5364),
@@ -62,6 +63,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         error = null;
       });
     } catch (e) {
+      // Check if it's a 401 error (handled by interceptor)
+      if (e.toString().contains('401')) {
+        // Don't render anything - interceptor handles redirect
+        return;
+      }
+
       setState(() {
         loading = false;
         error = e.toString();
@@ -247,12 +254,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: GoogleFonts.poppins(
               color: color,
               fontWeight: FontWeight.w600,
+              fontSize: 15,
             ),
           ),
           trailing: Icon(
-            Icons.arrow_forward_ios,
-            size: 15,
-            color: color.withOpacity(.7),
+            Icons.chevron_right,
+            color: color.withOpacity(.6),
           ),
           onTap: onTap,
         ),
@@ -260,13 +267,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  PreferredSizeWidget _glassAppBar(String title) {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(kToolbarHeight),
+      child: ClipRRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: AppBar(
+            backgroundColor: Colors.white.withOpacity(.08),
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            title: Text(
+              title,
+              style: GoogleFonts.poppins(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-
-    //-------------------------------------------------
-    // Loading state
-    //-------------------------------------------------
-
     if (loading) {
       return Scaffold(
         body: Container(
@@ -278,11 +305,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    //-------------------------------------------------
-    // Error state
-    //-------------------------------------------------
-
-    if (error != null) {
+    if (error != null && error!.isNotEmpty) {
       return Scaffold(
         extendBodyBehindAppBar: true,
         appBar: _glassAppBar("Profile"),
@@ -292,27 +315,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: _glassCard(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: Colors.redAccent,
-                        size: 36,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      color: Colors.redAccent.shade100,
+                      size: 36,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      error!,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        color: Colors.white,
+                        fontSize: 14,
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        error!,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -521,31 +541,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  PreferredSizeWidget _glassAppBar(String title) {
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: AppBar(
-            backgroundColor: Colors.white.withOpacity(.08),
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
-            title: Text(
-              title,
-              style: GoogleFonts.poppins(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

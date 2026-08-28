@@ -1,5 +1,3 @@
-import 'package:fit_coach/screens/clients/add_client_screen.dart';
-import 'package:fit_coach/screens/clients/client_details_screen.dart' show ClientDetailsScreen;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
